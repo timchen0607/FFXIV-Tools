@@ -11,9 +11,10 @@ const interface = { input: process.stdin, output: process.stdout };
 const options = {
   1: "將 Hex 編碼轉換為文字",
   2: "將簡體中文轉換為正體中文",
-  3: "將舊版本資料套用至新版本",
-  4: "Hex 編碼自動驗證",
-  5: "新舊版本微小差異",
+  3: "恢復日文錯誤轉換",
+  4: "將舊版本資料套用至新版本",
+  5: "Hex 編碼自動驗證",
+  6: "新舊版本微小差異",
   7: "偵測有無編碼錯誤",
   8: "循環測試用",
   9: "單項測試用",
@@ -46,11 +47,14 @@ const chooseModule = () => {
         bar.stop();
         break;
       case "3":
-        readFiles("JPNew").forEach((file) => old2new(file));
+        readFiles("EXD").forEach((file) => cht2jp(file));
         break;
       case "4":
+        readFiles("JPNew").forEach((file) => old2new(file));
         break;
       case "5":
+        break;
+      case "6":
         readFiles("EXD").forEach((file) => charCompare(file));
         break;
       case "7":
@@ -168,6 +172,32 @@ const chs2cht = (file, bar) => {
     lib[fName].forEach((item) => (text = OpenCC.CustomConverter(item)(text)));
   fs.writeFileSync(file, text);
   bar.increment();
+};
+
+// 將過度轉換中文轉回日文
+const cht2jp = (EXD) => {
+  const JPNew = EXD.replace("EXD", "JPNew");
+  const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
+  const JPNewArr = fs.existsSync(JPNew)
+    ? fs.readFileSync(JPNew, "utf8").split("\n")
+    : [];
+  const bar = new progress.SingleBar(
+    { format: format(EXD.padEnd(70, " ")) },
+    progress.Presets.shades_classic
+  );
+  bar.start(EXDArr.length, 0);
+  EXDArr.forEach((EXDLine, x) => {
+    const EXDStr = EXDLine.split('","');
+    const JPNewStr = JPNewArr[x].split('","');
+    EXDStr.forEach((str, y) => {
+      const regExp = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
+      if (regExp.test(str) && str !== JPNewStr[y])
+        EXDArr[x] = EXDArr[x].replace(str, JPNewStr[y]);
+    });
+    bar.increment();
+  });
+  fs.writeFileSync(EXD, EXDArr.join("\n"));
+  bar.stop();
 };
 
 // 將舊版本更新至新版本
