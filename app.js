@@ -272,12 +272,7 @@ const charCompare = (EXD) => {
               else char.push([x.line, ""]);
             }
           });
-          if (
-            char.length > 20 &&
-            char.length <= 30 &&
-            str.length > 20 &&
-            EXDOldStr[i].length > 20
-          ) {
+          if (char.length > 0 && char.length <= 10 && EXDOldStr[i].length > 5) {
             console.log("===========================");
             console.log(str);
             console.log(JPOldStr[i]);
@@ -299,32 +294,16 @@ const hexCheck = (EXD) => {
 
 // 其他測試用
 const other = (EXD) => {
-  const JPOld = EXD.replace("EXD", "JPOld");
-  const EXDOld = EXD.replace("EXD", "EXDOld");
+  const JPNew = EXD.replace("EXD", "JPNew");
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
-  const JPOldArr = fs.existsSync(JPOld)
-    ? fs.readFileSync(JPOld, "utf8").split("\n")
-    : [];
-  const EXDOldArr = fs.existsSync(EXDOld)
-    ? fs.readFileSync(EXDOld, "utf8").split("\n")
+  const JPNewArr = fs.existsSync(JPNew)
+    ? fs.readFileSync(JPNew, "utf8").split("\n")
     : [];
   EXDArr.forEach((EXDLine, idx) => {
-    const EXDMatch = EXDLine.match(/02280B[0-9A-Fa-f]+0103/g);
-    const JPOldMatch = JPOldArr[idx]
-      ? JPOldArr[idx].match(/02280D[0-9A-Fa-f]+0103/g)
-      : null;
     const regExp = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
-    if (EXDMatch && JPOldMatch && regExp.test(EXDLine)) {
-      JPOldArr[idx] = JPOldArr[idx].replaceAll(JPOldMatch[0], EXDMatch[0]);
-      EXDOldArr[idx] = EXDOldArr[idx].replaceAll(JPOldMatch[0], EXDMatch[0]);
-      if (EXDLine !== JPOldArr[idx]) {
-        console.log(EXDLine.split('","')[2]);
-        console.log(JPOldArr[idx].split('","')[2]);
-        console.log(EXDOldArr[idx].split('","')[2]);
-        console.log("===============================");
-      }
-    }
+    if (regExp.test(EXDLine)) EXDArr[idx] = JPNewArr[idx];
   });
+  fs.writeFileSync(EXD, EXDArr.join("\n"));
 };
 const other2 = () => {
   const strA =
