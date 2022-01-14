@@ -271,7 +271,7 @@ const charCompare = (EXD) => {
   const EXDOldArr = fs.existsSync(EXDOld)
     ? fs.readFileSync(EXDOld, "utf8").split("\n")
     : [];
-  EXDArr.forEach((EXDLine) => {
+  EXDArr.forEach((EXDLine, idx) => {
     const EXDStr = EXDLine.split('","');
     const index = EXDStr[0] + '"';
     let JPOldStr = JPOldArr.find((ele) => ele.indexOf(index) === 0);
@@ -296,13 +296,29 @@ const charCompare = (EXD) => {
             );
             if (y[0]) {
               const yIdx = line.indexOf(y[0]);
-              if (xIdx < yIdx) char.push([x.line, y[0].line]);
+              if (xIdx < yIdx)
+                char.push([
+                  x.line,
+                  y[0].line,
+                  String(str[x.aIndex - 1]) + x.line + str[x.aIndex + 1],
+                  String(JPOldStr[i][y[0].bIndex - 1]) +
+                    y[0].line +
+                    JPOldStr[i][y[0].bIndex + 1],
+                ]);
             } else {
               if (x.bIndex === -1) char.push(["", x.line]);
               else char.push([x.line, ""]);
             }
           });
           if (char.length > 0 && char.length <= 10 && EXDOldStr[i].length > 5) {
+            if (EXD === "EXD\\actiontransient_0_ja.exd.csv") {
+              char.forEach((el) => {
+                JPOldStr[i] = JPOldStr[i].replace(el[3], el[2]);
+                EXDOldStr[i] = EXDOldStr[i].replace(el[3], el[2]);
+              });
+              if (str === JPOldStr[i])
+                EXDArr[idx] = EXDArr[idx].replace(str, EXDOldStr[i]);
+            }
             console.log("===========================");
             console.log(str);
             console.log(JPOldStr[i]);
@@ -314,6 +330,8 @@ const charCompare = (EXD) => {
       });
     }
   });
+  if (EXD === "EXD\\actiontransient_0_ja.exd.csv")
+    fs.writeFileSync(EXD, EXDArr.join("\n"));
 };
 
 // 偵測編碼錯誤
@@ -324,16 +342,10 @@ const hexCheck = (EXD) => {
 
 // 其他測試用
 const other = (EXD) => {
-  const JPNew = EXD.replace("EXD", "JPNew");
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
-  const JPNewArr = fs.existsSync(JPNew)
-    ? fs.readFileSync(JPNew, "utf8").split("\n")
-    : [];
-  EXDArr.forEach((EXDLine, idx) => {
-    const regExp = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
-    if (regExp.test(EXDLine)) EXDArr[idx] = JPNewArr[idx];
+  EXDArr.forEach((EXDLine) => {
+    if (EXDLine[0] !== '"' && EXDLine[0]) console.log(EXD);
   });
-  fs.writeFileSync(EXD, EXDArr.join("\n"));
 };
 const other2 = () => {
   const strA =
