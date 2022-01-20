@@ -348,11 +348,20 @@ const other = (EXD) => {
   });
 };
 const other2 = () => {
-  const strA =
-    "さあ、さっそくヒュリエルさんに、<hex:02100103><hex:02280BFF054974656DF2687F0103>を食べてもらおう！";
-  const strB =
-    "好了，快讓赫莉耶爾<hex:02100103>試試<hex:02280DFF074974656D4851F2687F0103>吧！";
-  const match = strA.match(/<hex:02280B[0-9A-Fa-f]+0103>/g);
-
-  console.log(match);
+  const New = fs
+    .readFileSync(
+      "C:\\Users\\Tim\\Desktop\\FFXIV-CHT\\EXD\\actiontransient_0_ja.exd.csv",
+      "utf8"
+    )
+    .split("\n");
+  const Old = fs
+    .readFileSync("test\\actiontransient_0_ja.exd.csv", "utf8")
+    .split("\n");
+  New.forEach((item, idx) => {
+    const regExp = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
+    if (!regExp.test(item)) {
+      Old[idx] = item;
+    }
+  });
+  fs.writeFileSync("test\\actiontransient_0_ja.exd.csv", Old.join("\n"));
 };
