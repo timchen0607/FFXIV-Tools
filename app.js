@@ -219,34 +219,41 @@ const old2new = (JPNew) => {
   );
   bar.start(JPNewArr.length, 0);
   JPNewArr.forEach((JPNewLine) => {
-    const JPNewStr = JPNewLine.split('","');
-    const index = JPNewStr[0] + '"';
-    let JPOldStr = JPOldArr.find((ele) => ele.indexOf(index) === 0);
-    let EXDOldStr = EXDOldArr.find((ele) => ele.indexOf(index) === 0);
-    let EXDStr = [];
-    if (!JPOldStr || !EXDOldStr) {
-      EXDArr.push(JPNewLine);
-    } else {
-      JPOldStr = JPOldStr.split('","');
-      EXDOldStr = EXDOldStr.split('","');
-      JPNewStr.forEach((str, i) => {
-        const regExp = /[一-龠]+|[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
-        if (str === JPOldStr[i]) EXDStr.push(EXDOldStr[i]);
-        else if (!regExp.test(str)) EXDStr.push(str);
+    const EXDStr = [];
+    const index = JPNewLine.split(",")[0];
+    const JPOldLine = JPOldArr.find((ele) => ele.indexOf(index) === 0);
+    const EXDOldLine = EXDOldArr.find((ele) => ele.indexOf(index) === 0);
+    const regExp = /[一-龠]+|[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
+    const regExpJP = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
+    if (JPNewLine === JPOldLine && !regExpJP.test(EXDOldLine))
+      EXDStr.push(EXDOldLine);
+    else {
+      const JPOldStr = JPOldLine.split('","');
+      const EXDOldStr = EXDOldLine.split('","');
+      JPNewLine.split('","').forEach((str, i) => {
+        if (!regExp.test(str)) EXDStr.push(str);
+        else if (str === JPOldStr[i] && !regExpJP.test(EXDOldStr[i]))
+          EXDStr.push(EXDOldStr[i]);
         else {
-          let x = -1;
-          let y = -1;
+          let [x, y] = [-1, -1];
           JPOldArr.forEach((ele, num) => {
-            if (x === -1 && y === -1) x = ele.indexOf(str) >= 0 ? num : x;
-            if (x >= 0 && y < 0) y = ele.split('","').indexOf(str) || -1;
-            if (x >= 0 && y >= 0) EXDStr.push(EXDOldArr[x].split('","')[y]);
-            if (x >= 0 && y >= 0) x = y = -999;
+            let [a, b] = [-1, -1];
+            if (x === -1 && y === -1) a = ele.indexOf(str) >= 0 ? num : a;
+            if (a > -1 && b < 0) b = ele.split('","').indexOf(str) || -1;
+            if (
+              a > -1 &&
+              b > -1 &&
+              EXDOldArr[a].split('","')[b].length > 0 &&
+              !regExpJP.test(EXDOldArr[a].split('","')[b])
+            )
+              [x, y] = [a, b];
           });
-          if (x === -1 && y === -1) EXDStr.push(str);
+          if (x > -1 && y > -1) EXDStr.push(EXDOldArr[x].split('","')[y]);
+          else EXDStr.push(str);
         }
       });
-      EXDArr.push(EXDStr.join('","'));
     }
+    EXDArr.push(EXDStr.join('","'));
     bar.increment();
   });
   const folder = EXD.split("\\");
@@ -255,7 +262,6 @@ const old2new = (JPNew) => {
     folderPath += folder[idx] + "\\";
     if (!fs.existsSync(folderPath)) fs.mkdirSync(folderPath);
   }
-  EXDArr.push("");
   fs.writeFileSync(EXD, EXDArr.join("\n"));
   bar.stop();
 };
