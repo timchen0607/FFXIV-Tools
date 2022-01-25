@@ -228,11 +228,16 @@ const old2new = (JPNew) => {
     if (JPNewLine === JPOldLine && !regExpJP.test(EXDOldLine))
       EXDStr.push(EXDOldLine);
     else {
-      const JPOldStr = JPOldLine.split('","');
-      const EXDOldStr = EXDOldLine.split('","');
+      const JPOldStr = JPOldLine ? JPOldLine.split('","') : null;
+      const EXDOldStr = EXDOldLine ? EXDOldLine.split('","') : null;
       JPNewLine.split('","').forEach((str, i) => {
         if (!regExp.test(str)) EXDStr.push(str);
-        else if (str === JPOldStr[i] && !regExpJP.test(EXDOldStr[i]))
+        else if (
+          JPOldStr &&
+          EXDOldStr &&
+          str === JPOldStr[i] &&
+          !regExpJP.test(EXDOldStr[i])
+        )
           EXDStr.push(EXDOldStr[i]);
         else {
           let [x, y] = [-1, -1];
