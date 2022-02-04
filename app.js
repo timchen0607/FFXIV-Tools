@@ -9,15 +9,17 @@ const interface = { input: process.stdin, output: process.stdout };
 
 // 模組列表
 const options = {
-  1: "將 Hex 編碼轉換為文字",
-  2: "將簡體中文轉換為正體中文",
-  3: "恢復日文錯誤轉換",
-  4: "將舊版本資料套用至新版本",
+  0: "將 Hex 編碼轉換為文字",
+  1: "將簡體中文轉換為正體中文",
+  2: "恢復日文錯誤轉換",
+  3: "將舊版本資料套用至新版本",
+  4: "整合他人版本",
   5: "Hex 編碼自動驗證",
-  6: "新舊版本微小差異",
-  7: "偵測有無編碼錯誤",
-  8: "循環測試用",
-  9: "單項測試用",
+  8: "調整玩家姓名顯示模式",
+  9: "偵測有無編碼錯誤",
+  10: "版本微小差異",
+  11: "循環測試用",
+  12: "單項測試用",
 };
 //　檔案數量
 const fileLength = 5962;
@@ -34,10 +36,10 @@ const chooseModule = () => {
   rl.question("要執行哪個模組呢?", (chosen) => {
     if (options[chosen]) console.log("開始執行：" + options[chosen]);
     switch (chosen) {
-      case "1":
+      case "0":
         readFiles("EXD").forEach((file, idx) => hex2txt(file, idx));
         break;
-      case "2":
+      case "1":
         const bar = new progress.SingleBar(
           { format: format("轉換進度：") },
           progress.Presets.shades_classic
@@ -46,24 +48,30 @@ const chooseModule = () => {
         readFiles("EXD").forEach((file) => chs2cht(file, bar));
         bar.stop();
         break;
-      case "3":
+      case "2":
         readFiles("EXD").forEach((file) => cht2jp(file));
         break;
-      case "4":
+      case "3":
         readFiles("JPNew").forEach((file) => old2new(file));
+        break;
+      case "4":
+        readFiles("EXD").forEach((file) => integrate(file));
         break;
       case "5":
         break;
-      case "6":
-        readFiles("EXD").forEach((file) => charCompare(file));
-        break;
-      case "7":
-        readFiles("EXD").forEach((file) => hexCheck(file));
-        break;
       case "8":
-        readFiles("EXD").forEach((file) => other(file));
+        readFiles("EXD").forEach((file) => namesType(file));
         break;
       case "9":
+        readFiles("EXD").forEach((file) => hexCheck(file));
+        break;
+      case "10":
+        readFiles("EXD").forEach((file) => charCompare(file));
+        break;
+      case "11":
+        readFiles("EXD").forEach((file) => other(file));
+        break;
+      case "12":
         other2();
         break;
       default:
@@ -231,11 +239,12 @@ const old2new = (JPNew) => {
       const JPOldStr = JPOldLine ? JPOldLine.split('","') : null;
       const EXDOldStr = EXDOldLine ? EXDOldLine.split('","') : null;
       JPNewLine.split('","').forEach((str, i) => {
-        if (!regExp.test(str)) EXDStr.push(str);
+        if (!regExp.test(str) || str === '"') EXDStr.push(str);
         else if (
           JPOldStr &&
           EXDOldStr &&
           str === JPOldStr[i] &&
+          EXDOldStr[i].length > 0 &&
           !regExpJP.test(EXDOldStr[i])
         )
           EXDStr.push(EXDOldStr[i]);
@@ -269,6 +278,56 @@ const old2new = (JPNew) => {
   }
   fs.writeFileSync(EXD, EXDArr.join("\n"));
   bar.stop();
+};
+
+// 整合他人翻譯內容
+const integrate = (EXD) => {
+  const EXDGP = EXD.replace("EXD\\", "EXDGP\\");
+  const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
+  const EXDGPArr = fs.readFileSync(EXDGP, "utf8").split("\n");
+  const bar = new progress.SingleBar(
+    { format: format(EXD.padEnd(70, " ")) },
+    progress.Presets.shades_classic
+  );
+  bar.start(EXDArr.length, 0);
+  EXDArr.forEach((line, idx) => {
+    const regExpJP = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
+    line.split('","').forEach((str, x) => {
+      strGP = EXDGPArr[idx].split('","')[x];
+      if (regExpJP.test(str) && !regExpJP.test(strGP))
+        EXDArr[idx] = line.replace(str, strGP);
+    });
+    bar.increment();
+  });
+  fs.writeFileSync(EXD, EXDArr.join("\n"));
+  bar.stop();
+};
+
+// 調整主角名稱顯示方式
+const namesType = (EXD) => {
+  const JPNew = EXD.replace("EXD", "JPNew");
+  const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
+  const JPNewArr = fs.readFileSync(JPNew, "utf8").split("\n");
+  const bar = new progress.SingleBar(
+    { format: format(EXD.padEnd(70, " ")) },
+    progress.Presets.shades_classic
+  );
+  bar.start(EXDArr.length, 0);
+  EXDArr.forEach((line, idx) => {
+    const full = "<hex:022903EB0203>";
+    const name = "<hex:022C0DFF07022903EB0203FF02200203>";
+    if (line.indexOf(full) > 0 && JPNewArr[idx].indexOf(name) > 0)
+      EXDArr[idx] = line.replace(full, name);
+    bar.increment();
+  });
+  fs.writeFileSync(EXD, EXDArr.join("\n"));
+  bar.stop();
+};
+
+// 偵測編碼錯誤
+const hexCheck = (EXD) => {
+  const content = fs.readFileSync(EXD, "utf8");
+  if (content.indexOf("�") >= 0) console.log(EXD);
 };
 
 // 比對版本微小差異
@@ -343,12 +402,6 @@ const charCompare = (EXD) => {
   });
   if (EXD === "EXD\\actiontransient_0_ja.exd.csv")
     fs.writeFileSync(EXD, EXDArr.join("\n"));
-};
-
-// 偵測編碼錯誤
-const hexCheck = (EXD) => {
-  const content = fs.readFileSync(EXD, "utf8");
-  if (content.indexOf("�") >= 0) console.log(EXD);
 };
 
 // 其他測試用
