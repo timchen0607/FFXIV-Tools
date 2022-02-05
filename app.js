@@ -317,7 +317,11 @@ const namesType = (EXD) => {
     const full = "<hex:022903EB0203>";
     const name = "<hex:022C0DFF07022903EB0203FF02200203>";
     if (line.indexOf(full) > 0 && JPNewArr[idx].indexOf(name) > 0)
-      EXDArr[idx] = line.replace(full, name);
+      line = line.replace(full, name);
+    line = line
+      .replaceAll(/\s*<hex:022903EB0203>\s*/g, ` ${full} `)
+      .replaceAll(/\s*<hex:022C0DFF07022903EB0203FF02200203>\s*/g, ` ${name} `);
+    EXDArr[idx] = line;
     bar.increment();
   });
   fs.writeFileSync(EXD, EXDArr.join("\n"));
