@@ -6,16 +6,21 @@ const lib = require("./lib");
 const { patienceDiffPlus } = require("./diff");
 const progress = require("cli-progress");
 const interface = { input: process.stdin, output: process.stdout };
+const regHans =
+  /^[\u201C\u201D\u3000-\u303f\u3040-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+$/;
+const regJPHans = /[一-龠]+|[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
+const regKana = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
 
 // 模組列表
 const options = {
   0: "將 Hex 編碼轉換為文字",
   1: "將簡體中文轉換為正體中文",
-  2: "恢復日文錯誤轉換",
-  3: "將舊版本資料套用至新版本",
-  4: "整合他人版本",
-  5: "Hex 編碼自動驗證",
-  8: "調整玩家姓名顯示模式",
+  2: "調整玩家姓名顯示模式",
+  3: "版本更新（嚴格模式）",
+  4: "版本更新（無視差異）",
+  5: "整合他人版本",
+  6: "Hex 編碼自動驗證（未開發）",
+  8: "恢復日文錯誤轉換",
   9: "偵測有無編碼錯誤",
   10: "版本微小差異",
   11: "循環測試用",
@@ -49,18 +54,21 @@ const chooseModule = () => {
         bar.stop();
         break;
       case "2":
-        readFiles("EXD").forEach((file) => cht2jp(file));
+        readFiles("EXD").forEach((file) => namesType(file));
         break;
       case "3":
         readFiles("JPNew").forEach((file) => old2new(file));
         break;
       case "4":
-        readFiles("EXD").forEach((file) => integrate(file));
+        readFiles("JPNew").forEach((file) => old2new(file, false));
         break;
       case "5":
+        readFiles("EXD").forEach((file) => integrate(file));
+        break;
+      case "6":
         break;
       case "8":
-        readFiles("EXD").forEach((file) => namesType(file));
+        readFiles("EXD").forEach((file) => cht2jp(file));
         break;
       case "9":
         readFiles("EXD").forEach((file) => hexCheck(file));
@@ -138,9 +146,7 @@ const hex2txt = (file) => {
             const str = decodeURIComponent(
               hex.replace(/\s+/g, "").replace(/[0-9A-F]{2}/g, "%$&")
             );
-            const regExp =
-              /^[\u201C\u201D\u3000-\u303f\u3040-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+$/;
-            if (!regExp.test(str)) continue;
+            if (!regHans.test(str)) continue;
             newHex = newHex.replace(hex, `>${str}<hex:`);
           } catch {
             continue;
@@ -182,26 +188,25 @@ const chs2cht = (file, bar) => {
   bar.increment();
 };
 
-// 將過度轉換中文轉回日文
-const cht2jp = (EXD) => {
+// 調整主角名稱顯示方式
+const namesType = (EXD) => {
   const JPNew = EXD.replace("EXD", "JPNew");
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
-  const JPNewArr = fs.existsSync(JPNew)
-    ? fs.readFileSync(JPNew, "utf8").split("\n")
-    : [];
+  const JPNewArr = fs.readFileSync(JPNew, "utf8").split("\n");
   const bar = new progress.SingleBar(
     { format: format(EXD.padEnd(70, " ")) },
     progress.Presets.shades_classic
   );
   bar.start(EXDArr.length, 0);
-  EXDArr.forEach((EXDLine, x) => {
-    const EXDStr = EXDLine.split('","');
-    const JPNewStr = JPNewArr[x].split('","');
-    EXDStr.forEach((str, y) => {
-      const regExp = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
-      if (regExp.test(str) && str !== JPNewStr[y])
-        EXDArr[x] = EXDArr[x].replace(str, JPNewStr[y]);
-    });
+  EXDArr.forEach((line, idx) => {
+    const full = "<hex:022903EB0203>";
+    const name = "<hex:022C0DFF07022903EB0203FF02200203>";
+    if (line.indexOf(full) > 0 && JPNewArr[idx].indexOf(name) > 0)
+      line = line.replace(full, name);
+    line = line
+      .replaceAll(/\s*<hex:022903EB0203>\s*/g, ` ${full} `)
+      .replaceAll(/\s*<hex:022C0DFF07022903EB0203FF02200203>\s*/g, ` ${name} `);
+    EXDArr[idx] = line;
     bar.increment();
   });
   fs.writeFileSync(EXD, EXDArr.join("\n"));
@@ -209,7 +214,7 @@ const cht2jp = (EXD) => {
 };
 
 // 將舊版本更新至新版本
-const old2new = (JPNew) => {
+const old2new = (JPNew, strict = true) => {
   const JPOld = JPNew.replace("JPNew", "JPOld");
   const EXDOld = JPNew.replace("JPNew", "EXDOld");
   const EXD = JPNew.replace("JPNew", "EXD");
@@ -231,21 +236,21 @@ const old2new = (JPNew) => {
     const index = JPNewLine.split(",")[0];
     const JPOldLine = JPOldArr.find((ele) => ele.indexOf(index) === 0);
     const EXDOldLine = EXDOldArr.find((ele) => ele.indexOf(index) === 0);
-    const regExp = /[一-龠]+|[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
-    const regExpJP = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
-    if (JPNewLine === JPOldLine && !regExpJP.test(EXDOldLine))
+    const JPOldStr = JPOldLine ? JPOldLine.split('","') : null;
+    const EXDOldStr = EXDOldLine ? EXDOldLine.split('","') : null;
+    if (!regJPHans.test(JPNewLine)) {
+      EXDStr.push(JPNewLine);
+    } else if (!regKana.test(EXDOldLine) && JPNewLine === JPOldLine)
       EXDStr.push(EXDOldLine);
-    else {
-      const JPOldStr = JPOldLine ? JPOldLine.split('","') : null;
-      const EXDOldStr = EXDOldLine ? EXDOldLine.split('","') : null;
+    else if (strict) {
       JPNewLine.split('","').forEach((str, i) => {
-        if (!regExp.test(str) || str === '"') EXDStr.push(str);
+        if (!regJPHans.test(str) || str === '"') EXDStr.push(str);
         else if (
           JPOldStr &&
           EXDOldStr &&
           str === JPOldStr[i] &&
           EXDOldStr[i].length > 0 &&
-          !regExpJP.test(EXDOldStr[i])
+          !regKana.test(EXDOldStr[i])
         )
           EXDStr.push(EXDOldStr[i]);
         else {
@@ -258,13 +263,19 @@ const old2new = (JPNew) => {
               a > -1 &&
               b > -1 &&
               EXDOldArr[a].split('","')[b].length > 0 &&
-              !regExpJP.test(EXDOldArr[a].split('","')[b])
+              !regKana.test(EXDOldArr[a].split('","')[b])
             )
               [x, y] = [a, b];
           });
           if (x > -1 && y > -1) EXDStr.push(EXDOldArr[x].split('","')[y]);
           else EXDStr.push(str);
         }
+      });
+    } else {
+      JPNewLine.split('","').forEach((str, i) => {
+        if (!regJPHans.test(str) || str === '"' || !EXDOldStr) EXDStr.push(str);
+        else if (!EXDOldStr[i] || EXDOldStr[i] === '"') EXDStr.push(str);
+        else EXDStr.push(EXDOldStr[i]);
       });
     }
     EXDArr.push(EXDStr.join('","'));
@@ -276,6 +287,7 @@ const old2new = (JPNew) => {
     folderPath += folder[idx] + "\\";
     if (!fs.existsSync(folderPath)) fs.mkdirSync(folderPath);
   }
+  if (!fs.existsSync("EXD")) fs.mkdirSync("EXD");
   fs.writeFileSync(EXD, EXDArr.join("\n"));
   bar.stop();
 };
@@ -291,37 +303,43 @@ const integrate = (EXD) => {
   );
   bar.start(EXDArr.length, 0);
   EXDArr.forEach((line, idx) => {
-    const regExpJP = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
+    let newLine = line;
     line.split('","').forEach((str, x) => {
-      strGP = EXDOldArr[idx].split('","')[x];
-      if (regExpJP.test(str) && !regExpJP.test(strGP) && strGP !== '"' && strGP)
-        EXDArr[idx] = line.replace(str, strGP);
+      strOld = EXDOldArr[idx].split('","')[x];
+      if (
+        regKana.test(str) &&
+        !regKana.test(strOld) &&
+        strOld !== '"' &&
+        strOld
+      )
+        newLine = newLine.replace(str, strOld);
     });
+    EXDArr[idx] = newLine;
     bar.increment();
   });
   fs.writeFileSync(EXD, EXDArr.join("\n"));
   bar.stop();
 };
 
-// 調整主角名稱顯示方式
-const namesType = (EXD) => {
+// 將過度轉換中文轉回日文
+const cht2jp = (EXD) => {
   const JPNew = EXD.replace("EXD", "JPNew");
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
-  const JPNewArr = fs.readFileSync(JPNew, "utf8").split("\n");
+  const JPNewArr = fs.existsSync(JPNew)
+    ? fs.readFileSync(JPNew, "utf8").split("\n")
+    : [];
   const bar = new progress.SingleBar(
     { format: format(EXD.padEnd(70, " ")) },
     progress.Presets.shades_classic
   );
   bar.start(EXDArr.length, 0);
-  EXDArr.forEach((line, idx) => {
-    const full = "<hex:022903EB0203>";
-    const name = "<hex:022C0DFF07022903EB0203FF02200203>";
-    if (line.indexOf(full) > 0 && JPNewArr[idx].indexOf(name) > 0)
-      line = line.replace(full, name);
-    line = line
-      .replaceAll(/\s*<hex:022903EB0203>\s*/g, ` ${full} `)
-      .replaceAll(/\s*<hex:022C0DFF07022903EB0203FF02200203>\s*/g, ` ${name} `);
-    EXDArr[idx] = line;
+  EXDArr.forEach((EXDLine, x) => {
+    const EXDStr = EXDLine.split('","');
+    const JPNewStr = JPNewArr[x].split('","');
+    EXDStr.forEach((str, y) => {
+      if (regKana.test(str) && str !== JPNewStr[y])
+        EXDArr[x] = EXDArr[x].replace(str, JPNewStr[y]);
+    });
     bar.increment();
   });
   fs.writeFileSync(EXD, EXDArr.join("\n"));
@@ -354,12 +372,11 @@ const charCompare = (EXD) => {
       JPOldStr = JPOldStr.split('","');
       EXDOldStr = EXDOldStr.split('","');
       EXDStr.forEach((str, i) => {
-        const regExp = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
         if (
-          regExp.test(str) &&
+          regKana.test(str) &&
           JPOldStr[i] &&
           EXDOldStr[i] &&
-          !regExp.test(EXDOldStr[i])
+          !regKana.test(EXDOldStr[i])
         ) {
           const diff = patienceDiffPlus(str.split(""), JPOldStr[i].split(""));
           const char = [];
