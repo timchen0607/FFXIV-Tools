@@ -1,3 +1,4 @@
+// ENNew, EXD, EXDEN, EXDOld, JPNew, JPOld
 const fs = require("fs");
 const path = require("path");
 const readline = require("readline");
@@ -6,6 +7,7 @@ const lib = require("./lib");
 const { patienceDiffPlus } = require("./diff");
 const progress = require("cli-progress");
 const interface = { input: process.stdin, output: process.stdout };
+const regEng = /^[0-9]*$|_|^"/u;
 const regHans =
   /^[\u201C\u201D\u3000-\u303f\u3040-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+$/;
 const regJPHans = /[一-龠]+|[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
@@ -20,6 +22,7 @@ const options = {
   4: "版本更新（無視差異）",
   5: "整合他人版本",
   6: "Hex 編碼自動驗證（未開發）",
+  7: "產生英文版中文化檔案",
   8: "恢復日文錯誤轉換",
   9: "偵測有無編碼錯誤",
   10: "版本微小差異",
@@ -66,6 +69,9 @@ const chooseModule = () => {
         readFiles("EXD").forEach((file) => integrate(file));
         break;
       case "6":
+        break;
+      case "7":
+        readFiles("ENNew").forEach((file) => produceEnVer(file));
         break;
       case "8":
         readFiles("EXD").forEach((file) => cht2jp(file));
@@ -124,9 +130,9 @@ const hex2txt = (file) => {
   let convert = false;
   const content = fs
     .readFileSync(file, "utf8")
-    .replace(/"\r\n"|"\n"/g, '"QAZWSXEDC"')
+    .replace(/"\r\n"|"\n"/g, '"QA荒987唐DC"')
     .replace(/\r\n|\n/g, "")
-    .replace(/"QAZWSXEDC"/g, '"\n"')
+    .replace(/"QA荒987唐DC"/g, '"\n"')
     .split("\n");
   const bar = new progress.SingleBar(
     { format: format(file.padEnd(70, " ")) },
@@ -169,7 +175,7 @@ const hex2txt = (file) => {
   if (convert) hex2txt(file);
   else {
     let newFile = file.replace("_chs.exd", "_ja.exd");
-    newFile = newFile.replace("_en.exd", "_ja.exd");
+    // newFile = newFile.replace("_en.exd", "_ja.exd");
     fs.renameSync(file, newFile);
   }
 };
@@ -318,6 +324,38 @@ const integrate = (EXD) => {
     bar.increment();
   });
   fs.writeFileSync(EXD, EXDArr.join("\n"));
+  bar.stop();
+};
+
+const produceEnVer = (ENNew) => {
+  const EXD = ENNew.replace("ENNew\\", "EXD\\").replace("_en.exd", "_ja.exd");
+  const EXDEN = ENNew.replace("ENNew\\", "EXDEN\\");
+  const ENNewArr = fs.readFileSync(ENNew, "utf8").split("\n");
+  const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
+  const EXDENArr = [];
+  const bar = new progress.SingleBar(
+    { format: format(ENNew.padEnd(70, " ")) },
+    progress.Presets.shades_classic
+  );
+  bar.start(ENNewArr.length, 0);
+  ENNewArr.forEach((line, idx) => {
+    const EXDENStr = [];
+    line.split('","').forEach((str, x) => {
+      strEXD = EXDArr[idx].split('","')[x];
+      if (regEng.test(str)) EXDENStr.push(str);
+      else EXDENStr.push(strEXD);
+    });
+    EXDENArr.push(EXDENStr.join('","'));
+    bar.increment();
+  });
+  const folder = EXDEN.split("\\");
+  let folderPath = folder[0] + "\\";
+  for (var idx = 1; idx < folder.length - 1; idx++) {
+    folderPath += folder[idx] + "\\";
+    if (!fs.existsSync(folderPath)) fs.mkdirSync(folderPath);
+  }
+  if (!fs.existsSync("EXDEN")) fs.mkdirSync("EXDEN");
+  fs.writeFileSync(EXDEN, EXDENArr.join("\n"));
   bar.stop();
 };
 
