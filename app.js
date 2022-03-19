@@ -7,9 +7,10 @@ const lib = require("./lib");
 const { patienceDiffPlus } = require("./diff");
 const progress = require("cli-progress");
 const interface = { input: process.stdin, output: process.stdout };
-const regEng = /^[0-9]*$|_|^"/u;
-const regHans =
+const regAllHans =
   /^[\u201C\u201D\u3000-\u303f\u3040-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+$/;
+const regHans =
+  /[\u201C\u201D\u3000-\u303f\u3040-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+/;
 const regJPHans = /[一-龠]+|[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
 const regKana = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
 
@@ -152,7 +153,7 @@ const hex2txt = (file) => {
             const str = decodeURIComponent(
               hex.replace(/\s+/g, "").replace(/[0-9A-F]{2}/g, "%$&")
             );
-            if (!regHans.test(str)) continue;
+            if (!regAllHans.test(str)) continue;
             newHex = newHex.replace(hex, `>${str}<hex:`);
           } catch {
             continue;
@@ -311,7 +312,7 @@ const integrate = (EXD) => {
   EXDArr.forEach((line, idx) => {
     let newLine = line;
     line.split('","').forEach((str, x) => {
-      strOld = EXDOldArr[idx].split('","')[x];
+      strOld = EXDOldArr[idx] ? EXDOldArr[idx].split('","')[x] : null;
       if (
         regKana.test(str) &&
         !regKana.test(strOld) &&
@@ -327,6 +328,7 @@ const integrate = (EXD) => {
   bar.stop();
 };
 
+// 英文版自動轉換
 const produceEnVer = (ENNew) => {
   const EXD = ENNew.replace("ENNew\\", "EXD\\").replace("_en.exd", "_ja.exd");
   const EXDEN = ENNew.replace("ENNew\\", "EXDEN\\");
@@ -342,8 +344,8 @@ const produceEnVer = (ENNew) => {
     const EXDENStr = [];
     line.split('","').forEach((str, x) => {
       strEXD = EXDArr[idx].split('","')[x];
-      if (regEng.test(str)) EXDENStr.push(str);
-      else EXDENStr.push(strEXD);
+      if (regHans.test(strEXD) && !regKana.test(strEXD)) EXDENStr.push(strEXD);
+      else EXDENStr.push(str);
     });
     EXDENArr.push(EXDENStr.join('","'));
     bar.increment();
