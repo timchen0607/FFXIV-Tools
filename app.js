@@ -473,54 +473,14 @@ const other = (EXD) => {
   });
 };
 const other2 = () => {
-  // const fun = (url) => {
-  //   const fdt = fs.readFileSync("./font/" + url);
-  //   for (let i = 4; i < fdt.length / 16 - 1; i++) {
-  //     fdt[i * 16 + 4] = fdt[i * 16];
-  //   }
-  //   fs.writeFileSync("./font/" + url, fdt);
-  // };
-  // const listA = [
-  //   "jupiter_16.fdt",
-  //   "jupiter_20.fdt",
-  //   "jupiter_23.fdt",
-  //   "jupiter_45.fdt",
-  //   "jupiter_46.fdt",
-  //   "jupiter_90.fdt",
-  // ];
-  // const listB = ["meidinger_16.fdt", "meidinger_20.fdt", "meidinger_40.fdt"];
-  // const listC = [
-  //   "miedingermid_10.fdt",
-  //   "miedingermid_12.fdt",
-  //   "miedingermid_14.fdt",
-  //   "miedingermid_18.fdt",
-  //   "miedingermid_36.fdt",
-  // ];
-  // const listD = [
-  //   "trumpgothic_23.fdt",
-  //   "trumpgothic_34.fdt",
-  //   "trumpgothic_68.fdt",
-  //   "trumpgothic_184.fdt",
-  // ];
-  // const listE = [
-  //   "axis_12.fdt",
-  //   "axis_14.fdt",
-  //   "axis_18.fdt",
-  //   "axis_36.fdt",
-  //   "axis_96.fdt",
-  // ];
-  // listA.forEach((url) => fun(url));
-  // listB.forEach((url) => fun(url));
-  // listC.forEach((url) => fun(url));
-  // listD.forEach((url) => fun(url));
-  // listE.forEach((url) => fun(url));
-  const url = "./font/axis_12.fdt";
-  const fdt = fs.readFileSync(url);
-  const fdt2 = fs.readFileSync("./font/axis_14.fdt");
-  for (let i = 4; i < fdt.length / 16 - 1; i++) {
-    for (let j = 4; j < 16; j++) {
-      fdt[i * 16 + j] = fdt2[i * 16 + j];
-    }
-  }
-  fs.writeFileSync(url, fdt);
+  const twn = fs.readFileSync("t/action_0_ja.exd.csv", "utf8").split("\n");
+  const old = fs.readFileSync("t/action_1_ja.exd.csv", "utf8").split("\n");
+  twn.forEach((line, idx) => {
+    const oldArr = old[idx].split('","');
+    const twnChar = line.split('","')[1];
+    const oldChar = old[idx].split('","')[1];
+    if (oldChar === "" || regKana.test(oldChar)) oldArr[1] = twnChar;
+    old[idx] = oldArr.join('","');
+  });
+  fs.writeFileSync("t/action_1_ja.exd.csv", old.join("\n"));
 };
