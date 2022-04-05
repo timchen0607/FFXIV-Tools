@@ -16,16 +16,16 @@ const regKana = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
 
 // 模組列表
 const options = {
-  0: "將 Hex 編碼轉換為文字",
-  1: "將簡體中文轉換為正體中文",
-  2: "調整玩家姓名顯示模式",
-  3: "版本更新（嚴格模式）",
-  4: "版本更新（無視差異）",
-  5: "整合他人版本",
+  0: "將 Hex 編碼轉換為文字[EXD]",
+  1: "將簡體中文轉換為正體中文[EXD]",
+  2: "調整玩家姓名顯示模式[EXD,JPNew]",
+  3: "版本更新（嚴格模式）[JPNew,JPOld,EXDOld]",
+  4: "版本更新（無視差異）[JPNew,JPOld,EXDOld]",
+  5: "整合他人版本[EXD,EXDOth]",
   6: "Hex 編碼自動驗證（未開發）",
-  7: "產生英文版中文化檔案",
-  8: "恢復日文錯誤轉換",
-  9: "偵測有無編碼錯誤",
+  7: "產生英文版中文化檔案[EXD,ENNew,EXDEN]",
+  8: "恢復日文錯誤轉換[EXD,JPNew]",
+  9: "偵測有無編碼錯誤[EXD]",
   10: "版本微小差異",
   11: "循環測試用",
   12: "單項測試用",
@@ -247,7 +247,11 @@ const old2new = (JPNew, strict = true) => {
     const EXDOldStr = EXDOldLine ? EXDOldLine.split('","') : null;
     if (!regJPHans.test(JPNewLine)) {
       EXDStr.push(JPNewLine);
-    } else if (!regKana.test(EXDOldLine) && JPNewLine === JPOldLine)
+    } else if (
+      !regKana.test(EXDOldLine) &&
+      regHans.test(EXDOldLine) &&
+      JPNewLine === JPOldLine
+    )
       EXDStr.push(EXDOldLine);
     else if (strict) {
       JPNewLine.split('","').forEach((str, i) => {
@@ -301,7 +305,7 @@ const old2new = (JPNew, strict = true) => {
 
 // 整合他人翻譯內容
 const integrate = (EXD) => {
-  const EXDOld = EXD.replace("EXD\\", "EXDOld\\");
+  const EXDOld = EXD.replace("EXD\\", "EXDOth\\");
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
   const EXDOldArr = fs.readFileSync(EXDOld, "utf8").split("\n");
   const bar = new progress.SingleBar(
@@ -473,14 +477,10 @@ const other = (EXD) => {
   });
 };
 const other2 = () => {
-  const twn = fs.readFileSync("t/action_0_ja.exd.csv", "utf8").split("\n");
-  const old = fs.readFileSync("t/action_1_ja.exd.csv", "utf8").split("\n");
-  twn.forEach((line, idx) => {
-    const oldArr = old[idx].split('","');
-    const twnChar = line.split('","')[1];
-    const oldChar = old[idx].split('","')[1];
-    if (oldChar === "" || regKana.test(oldChar)) oldArr[1] = twnChar;
-    old[idx] = oldArr.join('","');
-  });
-  fs.writeFileSync("t/action_1_ja.exd.csv", old.join("\n"));
+  str =
+    '"26536","希少トームストーン:神話","0","","0","0","1","0","0","古代の情報が記されたアラグ文明の遺物。今や希少な神話について記されている<hex:02100103>[旅のモーグリに渡すことで、特定のアイテムと交換できる]","希少トームストーン:神話","26290","1","1","16","0","63","0","0","55","22000","999","False","True","False","False","2","0","False","False","False","0","2","0","0","0","0","0","False","False","0","1","0","0","0","0","0","0","0, 0, 0, 0","0, 0, 0, 0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","False","False","0","False"';
+  console.log(!regKana.test(str));
+  // if (!regJPHans.test(str) || str === '"' || !EXDOldStr) EXDStr.push(str);
+  // else if (!EXDOldStr[i] || EXDOldStr[i] === '"') EXDStr.push(str);
+  // else EXDStr.push(EXDOldStr[i]);
 };
