@@ -245,9 +245,7 @@ const old2new = (JPNew, strict = true) => {
     const EXDOldLine = EXDOldArr.find((ele) => ele.indexOf(index) === 0);
     const JPOldStr = JPOldLine ? JPOldLine.split('","') : null;
     const EXDOldStr = EXDOldLine ? EXDOldLine.split('","') : null;
-    if (!regJPHans.test(JPNewLine)) {
-      EXDStr.push(JPNewLine);
-    } else if (
+    if (
       !regKana.test(EXDOldLine) &&
       regHans.test(EXDOldLine) &&
       JPNewLine === JPOldLine
