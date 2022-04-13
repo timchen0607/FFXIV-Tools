@@ -281,9 +281,6 @@ const old2new = (JPNew, strict = true) => {
         }
       });
     } else {
-      console.log(JPNewLine);
-      console.log(EXDOldLine);
-      console.log("========================");
       JPNewLine.split('","').forEach((str, i) => {
         if (!regJPHans.test(str) || str === '"' || !EXDOldStr) EXDStr.push(str);
         else if (!EXDOldStr[i] || EXDOldStr[i] === '"') EXDStr.push(str);
