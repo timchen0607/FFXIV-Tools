@@ -84,7 +84,7 @@ const chooseModule = () => {
         readFiles("EXD").forEach((file) => charCompare(file));
         break;
       case "11":
-        readFiles("EXD").forEach((file) => other(file));
+        readFiles("ENNew").forEach((file) => other(file));
         break;
       case "12":
         other2();
@@ -334,6 +334,7 @@ const integrate = (EXD) => {
 const produceEnVer = (ENNew) => {
   const EXD = ENNew.replace("ENNew\\", "EXD\\").replace("_en.exd", "_ja.exd");
   const EXDEN = ENNew.replace("ENNew\\", "EXDEN\\");
+  hex2txt(ENNew);
   const ENNewArr = fs.readFileSync(ENNew, "utf8").split("\n");
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
   const EXDENArr = [];
