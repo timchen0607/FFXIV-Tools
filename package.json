@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "cli-progress": "^3.9.1",
+    "diff": "^5.0.0",
     "opencc-js": "^1.0.3"
   }
 }

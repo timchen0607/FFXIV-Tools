@@ -4,7 +4,8 @@ const path = require("path");
 const readline = require("readline");
 const OpenCC = require("opencc-js");
 const lib = require("./lib");
-const { patienceDiffPlus } = require("./diff");
+require("colors");
+const Diff = require("diff");
 const progress = require("cli-progress");
 const interface = { input: process.stdin, output: process.stdout };
 const regAllHans =
@@ -26,12 +27,13 @@ const options = {
   7: "產生英文版中文化檔案[EXD,ENNew,EXDEN]",
   8: "恢復日文錯誤轉換[EXD,JPNew]",
   9: "偵測有無編碼錯誤[EXD]",
-  10: "版本微小差異",
-  11: "循環測試用",
-  12: "單項測試用",
+  10: "版本差異（全部）[EXD,JPOld,EXDOld]",
+  11: "版本差異（技能）[EXD,JPOld,EXDOld]",
+  21: "循環測試用",
+  22: "單項測試用",
 };
 //　檔案數量
-const fileLength = 5962;
+const fileLength = 6069;
 // format 字串
 const format = (str) => str + "{bar}｜{percentage}%｜{value}/{total}";
 
@@ -81,12 +83,15 @@ const chooseModule = () => {
         readFiles("EXD").forEach((file) => hexCheck(file));
         break;
       case "10":
-        readFiles("EXD").forEach((file) => charCompare(file));
+        readFiles("EXD").forEach((file) => charCompare(file, 5));
         break;
       case "11":
+        charCompare("./EXD/actiontransient_0_ja.exd.csv", 5);
+        break;
+      case "21":
         readFiles("ENNew").forEach((file) => other(file));
         break;
-      case "12":
+      case "22":
         other2();
         break;
       default:
@@ -396,7 +401,7 @@ const hexCheck = (EXD) => {
 };
 
 // 比對版本微小差異
-const charCompare = (EXD) => {
+const charCompare = (EXD, len) => {
   const JPOld = EXD.replace("EXD", "JPOld");
   const EXDOld = EXD.replace("EXD", "EXDOld");
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
@@ -406,7 +411,7 @@ const charCompare = (EXD) => {
   const EXDOldArr = fs.existsSync(EXDOld)
     ? fs.readFileSync(EXDOld, "utf8").split("\n")
     : [];
-  EXDArr.forEach((EXDLine, idx) => {
+  EXDArr.forEach((EXDLine) => {
     const EXDStr = EXDLine.split('","');
     const index = EXDStr[0] + '"';
     let JPOldStr = JPOldArr.find((ele) => ele.indexOf(index) === 0);
@@ -421,65 +426,23 @@ const charCompare = (EXD) => {
           EXDOldStr[i] &&
           !regKana.test(EXDOldStr[i])
         ) {
-          const diff = patienceDiffPlus(str.split(""), JPOldStr[i].split(""));
-          const char = [];
-          const line = diff.lines.filter((x) => x.aIndex !== x.bIndex);
-          line.forEach((x, xIdx) => {
-            let y = line.filter(
-              (y) => x.aIndex === y.bIndex && x.bIndex === y.aIndex
-            );
-            if (y[0]) {
-              const yIdx = line.indexOf(y[0]);
-              if (xIdx < yIdx)
-                char.push([
-                  x.line,
-                  y[0].line,
-                  String(str[x.aIndex - 1]) + x.line + str[x.aIndex + 1],
-                  String(JPOldStr[i][y[0].bIndex - 1]) +
-                    y[0].line +
-                    JPOldStr[i][y[0].bIndex + 1],
-                ]);
-            } else {
-              if (x.bIndex === -1) char.push(["", x.line]);
-              else char.push([x.line, ""]);
-            }
+          const diff = Diff.diffChars(str, JPOldStr[i]);
+          if (diff.length === 2 || diff.length > len) return;
+          diff.forEach((part) => {
+            const color = part.added ? "green" : part.removed ? "red" : "grey";
+            process.stderr.write(part.value[color]);
           });
-          if (char.length > 0 && char.length <= 10 && EXDOldStr[i].length > 5) {
-            if (EXD === "EXD\\actiontransient_0_ja.exd.csv") {
-              char.forEach((el) => {
-                JPOldStr[i] = JPOldStr[i].replace(el[3], el[2]);
-                EXDOldStr[i] = EXDOldStr[i].replace(el[3], el[2]);
-              });
-              if (str === JPOldStr[i])
-                EXDArr[idx] = EXDArr[idx].replace(str, EXDOldStr[i]);
-            }
-            console.log("===========================");
-            console.log(str);
-            console.log(JPOldStr[i]);
-            console.log(EXDOldStr[i]);
-            console.log(char.join("｜"));
-            console.log("===========================");
-          }
+          console.log("\n===========================");
+          console.log(str);
+          console.log(JPOldStr[i]);
+          console.log(EXDOldStr[i]);
+          console.log("===========================");
         }
       });
     }
   });
-  if (EXD === "EXD\\actiontransient_0_ja.exd.csv")
-    fs.writeFileSync(EXD, EXDArr.join("\n"));
 };
 
 // 其他測試用
-const other = (EXD) => {
-  const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
-  EXDArr.forEach((EXDLine) => {
-    if (EXDLine[0] !== '"' && EXDLine[0]) console.log(EXD);
-  });
-};
-const other2 = () => {
-  str =
-    '"26536","希少トームストーン:神話","0","","0","0","1","0","0","古代の情報が記されたアラグ文明の遺物。今や希少な神話について記されている<hex:02100103>[旅のモーグリに渡すことで、特定のアイテムと交換できる]","希少トームストーン:神話","26290","1","1","16","0","63","0","0","55","22000","999","False","True","False","False","2","0","False","False","False","0","2","0","0","0","0","0","False","False","0","1","0","0","0","0","0","0","0, 0, 0, 0","0, 0, 0, 0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","False","False","0","False"';
-  console.log(!regKana.test(str));
-  // if (!regJPHans.test(str) || str === '"' || !EXDOldStr) EXDStr.push(str);
-  // else if (!EXDOldStr[i] || EXDOldStr[i] === '"') EXDStr.push(str);
-  // else EXDStr.push(EXDOldStr[i]);
-};
+const other = (EXD) => {};
+const other2 = () => {};
