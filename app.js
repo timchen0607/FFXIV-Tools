@@ -97,6 +97,7 @@ const chooseModule = () => {
       default:
         rl.close();
     }
+    if (options[chosen]) console.log(options[chosen] + "執行完畢！");
     rl.close();
   });
   rl.on("close", function () {
