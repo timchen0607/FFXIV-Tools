@@ -87,6 +87,7 @@ const chooseModule = () => {
         break;
       case "11":
         charCompare("./EXD/actiontransient_0_ja.exd.csv", 5);
+        // charCompare("./EXD/traittransient_0_ja.exd.csv", 5);
         break;
       case "21":
         readFiles("ENNew").forEach((file) => other(file));
