@@ -24,7 +24,7 @@ const options = {
   4: "版本更新（無視差異）[JPNew,JPOld,EXDOld]",
   5: "整合他人版本[EXD,EXDOth]",
   6: "Hex 編碼自動驗證（未開發）",
-  7: "產生英文版中文化檔案[EXD,ENNew,EXDEN]",
+  7: "產生各版本中文化檔案[ENNew,FFXIV-TWN]",
   8: "恢復日文錯誤轉換[EXD,JPNew]",
   9: "偵測有無編碼錯誤[EXD]",
   10: "版本差異（全部）[EXD,JPOld,EXDOld]",
@@ -32,8 +32,10 @@ const options = {
   21: "循環測試用",
   22: "單項測試用",
 };
-//　檔案數量
+// 檔案數量
 const fileLength = 6069;
+// 對齊填充寬度
+const pad = 75;
 // format 字串
 const format = (str) => str + "{bar}｜{percentage}%｜{value}/{total}";
 
@@ -48,7 +50,7 @@ const chooseModule = () => {
     if (options[chosen]) console.log("開始執行：" + options[chosen]);
     switch (chosen) {
       case "0":
-        readFiles("EXD").forEach((file, idx) => hex2txt(file, idx));
+        readFiles("EXD").forEach((file) => hex2txt(file));
         break;
       case "1":
         const bar = new progress.SingleBar(
@@ -74,7 +76,10 @@ const chooseModule = () => {
       case "6":
         break;
       case "7":
-        readFiles("ENNew").forEach((file) => produceEnVer(file));
+        readFiles("../FFXIV-TWN/EXD").forEach((file) => produceJaVer(file));
+        readFiles("ENNew").forEach(
+          (file) => (hex2txt(file), produceEnVer(file))
+        );
         break;
       case "8":
         readFiles("EXD").forEach((file) => cht2jp(file));
@@ -143,7 +148,7 @@ const hex2txt = (file) => {
     .replace(/"QA荒987唐DC"/g, '"\n"')
     .split("\n");
   const bar = new progress.SingleBar(
-    { format: format(file.padEnd(70, " ")) },
+    { format: format(file.padEnd(pad, " ")) },
     progress.Presets.shades_classic
   );
   bar.start(content.length, 0);
@@ -208,7 +213,7 @@ const namesType = (EXD) => {
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
   const JPNewArr = fs.readFileSync(JPNew, "utf8").split("\n");
   const bar = new progress.SingleBar(
-    { format: format(EXD.padEnd(70, " ")) },
+    { format: format(EXD.padEnd(pad, " ")) },
     progress.Presets.shades_classic
   );
   bar.start(EXDArr.length, 0);
@@ -241,7 +246,7 @@ const old2new = (JPNew, strict = true) => {
     : [];
   let EXDArr = [];
   const bar = new progress.SingleBar(
-    { format: format(EXD.padEnd(70, " ")) },
+    { format: format(EXD.padEnd(pad, " ")) },
     progress.Presets.shades_classic
   );
   bar.start(JPNewArr.length, 0);
@@ -314,7 +319,7 @@ const integrate = (EXD) => {
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
   const EXDOldArr = fs.readFileSync(EXDOld, "utf8").split("\n");
   const bar = new progress.SingleBar(
-    { format: format(EXD.padEnd(70, " ")) },
+    { format: format(EXD.padEnd(pad, " ")) },
     progress.Presets.shades_classic
   );
   bar.start(EXDArr.length, 0);
@@ -337,19 +342,46 @@ const integrate = (EXD) => {
   bar.stop();
 };
 
-// 英文版自動轉換
+// 自動產生多版本
+const mkdir = (path) => {
+  const folder = path.split("\\");
+  let folderPath = folder[0] + "\\";
+  if (!fs.existsSync(folder[0])) fs.mkdirSync(folder[0]);
+  for (var idx = 1; idx < folder.length - 1; idx++) {
+    folderPath += folder[idx] + "\\";
+    if (!fs.existsSync(folderPath)) fs.mkdirSync(folderPath);
+  }
+};
+const produceJaVer = (path) => {
+  const newPath = path.replace("..\\FFXIV-TWN\\EXD", "TW[JA]");
+  const newPathOG = path.replace("..\\FFXIV-TWN\\EXD", "TW[JA]OG");
+  const EXD = fs.readFileSync(path, "utf8");
+  const bar = new progress.SingleBar(
+    { format: format(newPath.padEnd(pad, " ")) },
+    progress.Presets.shades_classic
+  );
+  bar.start(3, 0);
+  mkdir(newPath), mkdir(newPathOG), bar.increment();
+  fs.writeFileSync(newPath, EXD), bar.increment();
+  fs.writeFileSync(newPathOG, EXD.replaceAll("艾奧傑亞", "艾歐澤亞"));
+  bar.increment();
+  bar.stop();
+};
 const produceEnVer = (ENNew) => {
-  const EXD = ENNew.replace("ENNew\\", "EXD\\").replace("_en.exd", "_ja.exd");
-  const EXDEN = ENNew.replace("ENNew\\", "EXDEN\\");
-  hex2txt(ENNew);
+  const EXD = ENNew.replace("ENNew\\", "..\\FFXIV-TWN\\EXD\\").replace(
+    "_en.exd",
+    "_ja.exd"
+  );
+  const newPath = ENNew.replace("ENNew\\", "TW[EN]\\");
+  const newPathOG = ENNew.replace("ENNew\\", "TW[EN]OG\\");
   const ENNewArr = fs.readFileSync(ENNew, "utf8").split("\n");
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
   const EXDENArr = [];
   const bar = new progress.SingleBar(
-    { format: format(ENNew.padEnd(70, " ")) },
+    { format: format(newPath.padEnd(pad, " ")) },
     progress.Presets.shades_classic
   );
-  bar.start(ENNewArr.length, 0);
+  bar.start(EXDArr.length, 0);
   ENNewArr.forEach((line, idx) => {
     const EXDENStr = [];
     line.split('","').forEach((str, x) => {
@@ -360,14 +392,12 @@ const produceEnVer = (ENNew) => {
     EXDENArr.push(EXDENStr.join('","'));
     bar.increment();
   });
-  const folder = EXDEN.split("\\");
-  let folderPath = folder[0] + "\\";
-  for (var idx = 1; idx < folder.length - 1; idx++) {
-    folderPath += folder[idx] + "\\";
-    if (!fs.existsSync(folderPath)) fs.mkdirSync(folderPath);
-  }
-  if (!fs.existsSync("EXDEN")) fs.mkdirSync("EXDEN");
-  fs.writeFileSync(EXDEN, EXDENArr.join("\n"));
+  mkdir(newPath), mkdir(newPathOG);
+  fs.writeFileSync(newPath, EXDENArr.join("\n"));
+  fs.writeFileSync(
+    newPathOG,
+    EXDENArr.join("\n").replaceAll("艾奧傑亞", "艾歐澤亞")
+  );
   bar.stop();
 };
 
@@ -379,7 +409,7 @@ const cht2jp = (EXD) => {
     ? fs.readFileSync(JPNew, "utf8").split("\n")
     : [];
   const bar = new progress.SingleBar(
-    { format: format(EXD.padEnd(70, " ")) },
+    { format: format(EXD.padEnd(pad, " ")) },
     progress.Presets.shades_classic
   );
   bar.start(EXDArr.length, 0);
