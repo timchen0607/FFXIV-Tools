@@ -353,8 +353,8 @@ const mkdir = (path) => {
   }
 };
 const produceJaVer = (path) => {
-  const newPath = path.replace("..\\FFXIV-TWN\\EXD", "TW[JA]");
-  const newPathOG = path.replace("..\\FFXIV-TWN\\EXD", "TW[JA]OG");
+  const newPath = path.replace("..\\FFXIV-TWN\\EXD", "TW");
+  const newPathOG = path.replace("..\\FFXIV-TWN\\EXD", "TW[OG]");
   const EXD = fs.readFileSync(path, "utf8");
   const bar = new progress.SingleBar(
     { format: format(newPath.padEnd(pad, " ")) },
@@ -373,7 +373,7 @@ const produceEnVer = (ENNew) => {
     "_ja.exd"
   );
   const newPath = ENNew.replace("ENNew\\", "TW[EN]\\");
-  const newPathOG = ENNew.replace("ENNew\\", "TW[EN]OG\\");
+  const newPathOG = ENNew.replace("ENNew\\", "TW[ENOG]\\");
   const ENNewArr = fs.readFileSync(ENNew, "utf8").split("\n");
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
   const EXDENArr = [];
