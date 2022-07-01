@@ -96,7 +96,7 @@ const chooseModule = () => {
         // charCompare("./EXD/traittransient_0_ja.exd.csv", 5);
         break;
       case "21":
-        readFiles("ENNew").forEach((file) => other(file));
+        readFiles("EXD").forEach((file) => other(file));
         break;
       case "22":
         other2();
@@ -226,8 +226,13 @@ const namesType = (EXD) => {
     line = line
       .replaceAll(/\s*<hex:022903EB0203>\s*/g, ` ${full} `)
       .replaceAll(/\s*<hex:022C0DFF07022903EB0203FF02200203>\s*/g, ` ${name} `);
-    EXDArr[idx] = line;
-    bar.increment();
+    const hexString = line.match(/「[^「」]+「/g) || [];
+    hexString.forEach((item) => {
+      let t = 0;
+      const temp = item.replace(/「/g, (m) => (++t === 2 ? "」" : m));
+      line = line.replace(item, temp);
+    });
+    (EXDArr[idx] = line), bar.increment();
   });
   fs.writeFileSync(EXD, EXDArr.join("\n"));
   bar.stop();
@@ -567,90 +572,19 @@ const charCompare = (EXD, len) => {
 };
 
 // 其他測試用
-const other = (EXD) => {};
-const other2 = () => {
-  const count = [0, 0];
-  const hexString = [
-    "020828E804FF19021A0202030212023F03022003E80203E7B49A021A020103FF0A022003E80203E7B49A03",
-  ];
-  hexString.forEach((str) => {
-    let newStr = str.replaceAll("<hex:", "").replaceAll(">", "");
-    [...newStr].forEach((char) => {
-      if (!/[A-F0-9]/.test(char)) {
-        const newChar = encodeURIComponent(char).replaceAll("%", "");
-        newStr = newStr.replaceAll(char, newChar);
-      }
+const other = (file) => {
+  let lines = fs.readFileSync(file, "utf8").split("\n");
+  lines.forEach((line) => {
+    const hexString = line.match(/「[^「」]+「/g) || [];
+    hexString.forEach((item) => {
+      let t = 0;
+      const newString = item.replace(/「/g, (m) => (++t === 2 ? "」" : m));
+      line = line.replace(item, newString);
     });
-    const hexArr = [];
-    let hexLv = -1;
-    let hexNo = new Array(6).fill(0);
-    const newArr = newStr.match(/.{1,2}/g);
-    newArr.forEach((hex, i) => {
-      const prev = newArr[i - 1];
-      const next = newArr[i + 1];
-      // 第二個 FF 時，將 hexLv 返回一層，與前個 FF 同層
-      if (hex === "FF" && hexLv % 2 !== 0) hexLv--;
-      // 遇到 02 或 FF 時，新增一層
-      const flag = [[hex === "FF"]];
-      flag[1] = [hex === "02", newArr[i - 2] !== "02" || hexLv % 2 !== 0];
-      flag[1].push(...[prev !== "FF", prev !== "E8", prev !== "02"]);
-      if (flag[0].indexOf(false) === -1 || flag[1].indexOf(false) === -1)
-        hexLv++, hexNo[hexLv]++;
-      // 遇到斷點，返回一層
-      const flag2 = [hex === "EB"];
-      flag2[1] = hex === "E8" && next === "02";
-      flag2[2] = hex === "E9" && next === "08";
-      if (flag2.indexOf(true) !== -1 && hexLv % 2 !== 0)
-        (hexNo[hexLv] = 0), hexLv--;
-      // 遇到 03 結尾，返回一層
-      let flag3 = [hex === "03", prev !== "FF", prev !== "E8", prev !== "EB"];
-      // flag3.push(prev !== "02" || newArr[i - 2] !== "E8");
-      let flag4 = newArr[i - 2] !== "02" || newArr[i - 3] === "02";
-      flag4 = flag4 || newArr[i - 3] === "E8";
-      flag4 = flag4 || (newArr[i - 2] === "02" && newArr[i - 4] === "02");
-      if (flag3.indexOf(false) === -1 && flag4) (hexNo[hexLv] = 0), hexLv--;
-      if (i === newArr.length - 1) (hexNo[hexLv] = 0), hexLv--;
-
-      if (flag3.indexOf(false) === -1 && flag4 && hexLv === 0)
-        (hexLv = 0), (hexNo = new Array(6).fill(0));
-      // console.log(hexNo, hexLv, hex);
-
-      hexArr.forEach((arr) => {
-        const subArr = [...arr[0]].map((str) => Number(str));
-        const len = subArr.filter((x, j) => x !== 0 && x !== hexNo[j]).length;
-        if (len === 0 && !arr[2]) arr[1] += hex;
-        if (hexLv + 1 < subArr.filter((x) => x > 0).length) arr[2] = true;
-      });
-      if (flag[0].indexOf(false) === -1 || flag[1].indexOf(false) === -1)
-        hexArr.push([hexNo.join(""), hex]);
-      // console.log(hexLv, hex, JSON.stringify(hexArr));
-    });
-    hexArr.forEach((item) => {
-      let type = item[1].slice(0, 2);
-      let newItem = item[1].split("");
-      const len10 = item[1].length / 2;
-      if (type === "03") {
-        const len16 = (len10 - 2).toString(16).padStart(2, "0").toUpperCase();
-        newItem[4] = len16.substring(0, 1);
-        newItem[5] = len16.substring(1, 2);
-      }
-      if (type === "FF") {
-        const len16 = (len10 - 1).toString(16).padStart(2, "0").toUpperCase();
-        newItem[2] = len16.substring(0, 1);
-        newItem[3] = len16.substring(1, 2);
-      }
-      newItem = newItem.join("");
-      if (newItem !== item[1]) {
-        count[1]++;
-        console.log(newStr);
-        console.log("ORG：" + item[1]);
-        console.log("NEW：" + newItem);
-        console.log("========================================");
-      } else count[0]++;
-    });
-    // lines[idx] = lines[idx].replace(str, "<hex:" + newStr + ">");
-    // fs.writeFileSync(file, lines.join("\n"));
+    if (hexString.length > 0) console.log(line);
   });
-  console.log("O：" + count[0]);
-  console.log("X：" + count[1]);
+  // const a = "「中文「";
+  // const hexStringA = a.match(/「.+[^」].*「/g) || [];
+  // if (hexStringA.length > 0) console.log(hexStringA);
 };
+const other2 = () => {};
