@@ -35,7 +35,7 @@ const options = {
 // 檔案數量
 const fileLength = 6069;
 // 對齊填充寬度
-const pad = 75;
+const pad = 65;
 // format 字串
 const format = (str) => str + "{bar}｜{percentage}%｜{value}/{total}";
 
@@ -149,7 +149,7 @@ const hex2txt = (file) => {
     .replace(/"QA荒987唐DC"/g, '"\n"')
     .split("\n");
   const bar = new progress.SingleBar(
-    { format: format(file.padEnd(pad, " ")) },
+    { format: format(file.replace("", "").padEnd(pad, " ")) },
     progress.Presets.shades_classic
   );
   bar.start(content.length, 0);
@@ -214,7 +214,7 @@ const namesType = (EXD) => {
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
   const JPNewArr = fs.readFileSync(JPNew, "utf8").split("\n");
   const bar = new progress.SingleBar(
-    { format: format(EXD.padEnd(pad, " ")) },
+    { format: format(EXD.replace(".exd.csv", "").padEnd(pad, " ")) },
     progress.Presets.shades_classic
   );
   bar.start(EXDArr.length, 0);
@@ -252,7 +252,7 @@ const old2new = (JPNew, strict = true) => {
     : [];
   let EXDArr = [];
   const bar = new progress.SingleBar(
-    { format: format(EXD.padEnd(pad, " ")) },
+    { format: format(EXD.replace("", "").padEnd(pad, " ")) },
     progress.Presets.shades_classic
   );
   bar.start(JPNewArr.length, 0);
@@ -325,7 +325,7 @@ const integrate = (EXD) => {
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
   const EXDOldArr = fs.readFileSync(EXDOld, "utf8").split("\n");
   const bar = new progress.SingleBar(
-    { format: format(EXD.padEnd(pad, " ")) },
+    { format: format(EXD.replace("", "").padEnd(pad, " ")) },
     progress.Presets.shades_classic
   );
   bar.start(EXDArr.length, 0);
@@ -453,7 +453,7 @@ const produceJaVer = (path) => {
   const newPathOG = path.replace("..\\FFXIV-TWN\\EXD", "TW[OG]");
   const EXD = fs.readFileSync(path, "utf8");
   const bar = new progress.SingleBar(
-    { format: format(newPath.padEnd(pad, " ")) },
+    { format: format(newPath.replace("", "").padEnd(pad, " ")) },
     progress.Presets.shades_classic
   );
   bar.start(3, 0);
@@ -474,7 +474,7 @@ const produceEnVer = (ENNew) => {
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
   const EXDENArr = [];
   const bar = new progress.SingleBar(
-    { format: format(newPath.padEnd(pad, " ")) },
+    { format: format(newPath.replace("", "").padEnd(pad, " ")) },
     progress.Presets.shades_classic
   );
   bar.start(EXDArr.length, 0);
@@ -505,7 +505,7 @@ const cht2jp = (EXD) => {
     ? fs.readFileSync(JPNew, "utf8").split("\n")
     : [];
   const bar = new progress.SingleBar(
-    { format: format(EXD.padEnd(pad, " ")) },
+    { format: format(EXD.replace("", "").padEnd(pad, " ")) },
     progress.Presets.shades_classic
   );
   bar.start(EXDArr.length, 0);
