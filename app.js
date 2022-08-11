@@ -35,7 +35,7 @@ const options = {
 // 檔案數量
 const fileLength = 6069;
 // 對齊填充寬度
-const pad = 65;
+const pad = 60;
 // format 字串
 const format = (str) => str + "{bar}｜{percentage}%｜{value}/{total}";
 
@@ -54,7 +54,7 @@ const chooseModule = () => {
         break;
       case "1":
         const bar = new progress.SingleBar(
-          { format: format("轉換進度：") },
+          { format: format("轉換進度："), barsize: 20 },
           progress.Presets.shades_classic
         );
         bar.start(fileLength, 0);
@@ -130,7 +130,7 @@ const readFiles = (dir) => {
     });
   };
   const bar = new progress.SingleBar(
-    { format: format("讀取所有檔案：") },
+    { format: format("讀取所有檔案："), barsize: 20 },
     progress.Presets.shades_classic
   );
   bar.start(fileLength, 0);
@@ -149,7 +149,10 @@ const hex2txt = (file) => {
     .replace(/"QA荒987唐DC"/g, '"\n"')
     .split("\n");
   const bar = new progress.SingleBar(
-    { format: format(file.replace("", "").padEnd(pad, " ")) },
+    {
+      format: format(file.replace(".exd.csv", "").padEnd(pad, " ")),
+      barsize: 20,
+    },
     progress.Presets.shades_classic
   );
   bar.start(content.length, 0);
@@ -214,7 +217,10 @@ const namesType = (EXD) => {
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
   const JPNewArr = fs.readFileSync(JPNew, "utf8").split("\n");
   const bar = new progress.SingleBar(
-    { format: format(EXD.replace(".exd.csv", "").padEnd(pad, " ")) },
+    {
+      format: format(EXD.replace(".exd.csv", "").padEnd(pad, " ")),
+      barsize: 20,
+    },
     progress.Presets.shades_classic
   );
   bar.start(EXDArr.length, 0);
@@ -252,7 +258,10 @@ const old2new = (JPNew, strict = true) => {
     : [];
   let EXDArr = [];
   const bar = new progress.SingleBar(
-    { format: format(EXD.replace("", "").padEnd(pad, " ")) },
+    {
+      format: format(EXD.replace(".exd.csv", "").padEnd(pad, " ")),
+      barsize: 20,
+    },
     progress.Presets.shades_classic
   );
   bar.start(JPNewArr.length, 0);
@@ -277,7 +286,8 @@ const old2new = (JPNew, strict = true) => {
           EXDOldStr &&
           str === JPOldStr[i] &&
           EXDOldStr[i].length > 0 &&
-          !regKana.test(EXDOldStr[i])
+          !regKana.test(EXDOldStr[i]) &&
+          (EXDOldStr[i] !== 0 || EXDOldStr[i] !== '0"')
         )
           EXDStr.push(EXDOldStr[i]);
         else {
@@ -294,7 +304,8 @@ const old2new = (JPNew, strict = true) => {
             )
               [x, y] = [a, b];
           });
-          if (x > -1 && y > -1) EXDStr.push(EXDOldArr[x].split('","')[y]);
+          const strTemp = EXDOldArr[x].split('","')[y];
+          if (x > -1 && y > -1 && (strTemp !== 0 || strTemp !== '0"')) strTemp;
           else EXDStr.push(str);
         }
       });
@@ -325,7 +336,10 @@ const integrate = (EXD) => {
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
   const EXDOldArr = fs.readFileSync(EXDOld, "utf8").split("\n");
   const bar = new progress.SingleBar(
-    { format: format(EXD.replace("", "").padEnd(pad, " ")) },
+    {
+      format: format(EXD.replace(".exd.csv", "").padEnd(pad, " ")),
+      barsize: 20,
+    },
     progress.Presets.shades_classic
   );
   bar.start(EXDArr.length, 0);
@@ -336,6 +350,8 @@ const integrate = (EXD) => {
       if (
         regKana.test(str) &&
         !regKana.test(strOld) &&
+        strOld !== "0" &&
+        strOld !== '0"' &&
         strOld !== '"' &&
         strOld
       )
@@ -453,7 +469,10 @@ const produceJaVer = (path) => {
   const newPathOG = path.replace("..\\FFXIV-TWN\\EXD", "TW[OG]");
   const EXD = fs.readFileSync(path, "utf8");
   const bar = new progress.SingleBar(
-    { format: format(newPath.replace("", "").padEnd(pad, " ")) },
+    {
+      format: format(newPath.replace(".exd.csv", "").padEnd(pad, " ")),
+      barsize: 20,
+    },
     progress.Presets.shades_classic
   );
   bar.start(3, 0);
@@ -474,7 +493,10 @@ const produceEnVer = (ENNew) => {
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
   const EXDENArr = [];
   const bar = new progress.SingleBar(
-    { format: format(newPath.replace("", "").padEnd(pad, " ")) },
+    {
+      format: format(newPath.replace(".exd.csv", "").padEnd(pad, " ")),
+      barsize: 20,
+    },
     progress.Presets.shades_classic
   );
   bar.start(EXDArr.length, 0);
@@ -505,7 +527,10 @@ const cht2jp = (EXD) => {
     ? fs.readFileSync(JPNew, "utf8").split("\n")
     : [];
   const bar = new progress.SingleBar(
-    { format: format(EXD.replace("", "").padEnd(pad, " ")) },
+    {
+      format: format(EXD.replace(".exd.csv", "").padEnd(pad, " ")),
+      barsize: 20,
+    },
     progress.Presets.shades_classic
   );
   bar.start(EXDArr.length, 0);
@@ -587,4 +612,10 @@ const other = (file) => {
   // const hexStringA = a.match(/「.+[^」].*「/g) || [];
   // if (hexStringA.length > 0) console.log(hexStringA);
 };
-const other2 = () => {};
+const other2 = () => {
+  console.log(
+    regHans.test(
+      '"598936","0","1","2","0","0","708","0","0","1","1","1","0","0","0","0","0","0","False","False","False","0","0","0"'
+    )
+  );
+};
