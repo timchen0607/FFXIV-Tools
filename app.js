@@ -11,7 +11,7 @@ const interface = { input: process.stdin, output: process.stdout };
 const regAllHans =
   /^[\u201C\u201D\u3000-\u303f\u3040-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+$/;
 const regHans =
-  /[\u201C\u201D\u3000-\u303f\u3040-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+/;
+  /[\u201C\u201D\u2026\u3000-\u303f\u3040-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+/;
 const regJPHans = /[一-龠]+|[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
 const regKana = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
 
@@ -348,7 +348,10 @@ const integrate = (EXD) => {
     line.split('","').forEach((str, x) => {
       strOld = EXDOldArr[idx] ? EXDOldArr[idx].split('","')[x] : null;
       if (
-        regKana.test(str) &&
+        (regKana.test(str) ||
+          /[\u2026]+/.test(str) ||
+          /^[\uff01]+/.test(str) ||
+          /^[\uff1f]+/.test(str)) &&
         !regKana.test(strOld) &&
         strOld !== "0" &&
         strOld !== '0"' &&
