@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const readline = require("readline");
 const OpenCC = require("opencc-js");
-const lib = require("./lib");
+const lib = require("./library");
 require("colors");
 const Diff = require("diff");
 const progress = require("cli-progress");
@@ -19,18 +19,14 @@ const regKana = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
 const options = {
   0: "將 Hex 編碼轉換為文字[EXD]",
   1: "將簡體中文轉換為正體中文[EXD]",
-  2: "調整玩家姓名顯示模式[EXD,JPNew]",
+  2: "恢復日文錯誤轉換[EXD,JPNew]",
   3: "版本更新（嚴格模式）[JPNew,JPOld,EXDOld]",
   4: "版本更新（無視差異）[JPNew,JPOld,EXDOld]",
   5: "整合他人版本[EXD,EXDOth]",
-  6: "Hex 編碼自動驗證（未開發）",
-  7: "產生各版本中文化檔案[ENNew,FFXIV-TWN]",
-  8: "恢復日文錯誤轉換[EXD,JPNew]",
-  9: "偵測有無編碼錯誤[EXD]",
-  10: "版本差異（全部）[EXD,JPOld,EXDOld]",
-  11: "版本差異（技能）[EXD,JPOld,EXDOld]",
-  21: "循環測試用",
-  22: "單項測試用",
+  6: "版本差異（全部）[EXD,JPOld,EXDOld]",
+  7: "版本差異（技能）[EXD,JPOld,EXDOld]",
+  8: "調整玩家姓名顯示模式[EXD,JPNew]",
+  9: "產生各版本中文化檔案[ENNew,FFXIV-TWN]",
 };
 // 檔案數量
 const fileLength = 6180;
@@ -39,7 +35,8 @@ const pad = 60;
 // format 字串
 const format = (str) => str + "{bar}｜{percentage}%｜{value}/{total}";
 
-const chooseModule = () => {
+// 程式入口處
+(() => {
   const rl = readline.createInterface(interface);
   console.log("========================================");
   for (const [idx, opt] of Object.entries(options)) {
@@ -62,7 +59,7 @@ const chooseModule = () => {
         bar.stop();
         break;
       case "2":
-        readFiles("EXD").forEach((file) => namesType(file));
+        readFiles("EXD").forEach((file) => cht2jp(file));
         break;
       case "3":
         readFiles("JPNew").forEach((file) => old2new(file));
@@ -74,32 +71,20 @@ const chooseModule = () => {
         readFiles("EXD").forEach((file) => integrate(file));
         break;
       case "6":
-        readFiles("EXD").forEach((file) => hexClac(file));
+        readFiles("EXD").forEach((file) => charCompare(file, 5));
         break;
       case "7":
+        charCompare("./EXD/actiontransient_0_ja.exd.csv", 5);
+        // charCompare("./EXD/traittransient_0_ja.exd.csv", 5);
+        break;
+      case "8":
+        readFiles("EXD").forEach((file) => namesType(file));
+        break;
+      case "9":
         readFiles("../FFXIV-TWN/EXD").forEach((file) => produceJaVer(file));
         readFiles("ENNew").forEach(
           (file) => (hex2txt(file), produceEnVer(file))
         );
-        break;
-      case "8":
-        readFiles("EXD").forEach((file) => cht2jp(file));
-        break;
-      case "9":
-        readFiles("EXD").forEach((file) => hexCheck(file));
-        break;
-      case "10":
-        readFiles("EXD").forEach((file) => charCompare(file, 5));
-        break;
-      case "11":
-        charCompare("./EXD/actiontransient_0_ja.exd.csv", 5);
-        // charCompare("./EXD/traittransient_0_ja.exd.csv", 5);
-        break;
-      case "21":
-        readFiles("EXD").forEach((file) => other(file));
-        break;
-      case "22":
-        other2();
         break;
       default:
         rl.close();
@@ -111,9 +96,7 @@ const chooseModule = () => {
     console.log("程式執行結束~ Bye Bye!!!");
     process.exit();
   });
-};
-// 程式入口處
-chooseModule();
+})();
 
 // 讀取資料夾下全部檔案
 const readFiles = (dir) => {
@@ -144,6 +127,14 @@ const hex2txt = (file) => {
   let convert = false;
   const content = fs
     .readFileSync(file, "utf8")
+    .replace(
+      "<hex:020921E802FF01FF03C2A2FF03C2AAFF03C2A7FF03C2BEFF03C2BDFF03C2BCFF03C2B603>",
+      "<hex:02091FE802FF01FF0263FF0261FF0273FF036361FF036373FF036173FF0463617303>"
+    )
+    .replace(
+      "https://jp.finalfantasyxiv.com/lodestone/playguide/?utm_source=game&utm_medium=main_menu&utm_campaign=playguide",
+      "https://forms.gle/ipnKKou4FKV1hJ1e8"
+    )
     .replace(/"\r\n"|"\n"/g, '"QA荒987唐DC"')
     .replace(/\r\n|\n/g, "")
     .replace(/"QA荒987唐DC"/g, '"\n"')
@@ -211,11 +202,13 @@ const chs2cht = (file, bar) => {
   bar.increment();
 };
 
-// 調整主角名稱顯示方式
-const namesType = (EXD) => {
+// 將過度轉換中文轉回日文
+const cht2jp = (EXD) => {
   const JPNew = EXD.replace("EXD", "JPNew");
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
-  const JPNewArr = fs.readFileSync(JPNew, "utf8").split("\n");
+  const JPNewArr = fs.existsSync(JPNew)
+    ? fs.readFileSync(JPNew, "utf8").split("\n")
+    : [];
   const bar = new progress.SingleBar(
     {
       format: format(EXD.replace(".exd.csv", "").padEnd(pad, " ")),
@@ -224,21 +217,14 @@ const namesType = (EXD) => {
     progress.Presets.shades_classic
   );
   bar.start(EXDArr.length, 0);
-  EXDArr.forEach((line, idx) => {
-    const full = "<hex:022903EB0203>";
-    const name = "<hex:022C0DFF07022903EB0203FF02200203>";
-    if (line.indexOf(full) > 0 && JPNewArr[idx].indexOf(name) > 0)
-      line = line.replace(full, name);
-    line = line
-      .replaceAll(/\s*<hex:022903EB0203>\s*/g, ` ${full} `)
-      .replaceAll(/\s*<hex:022C0DFF07022903EB0203FF02200203>\s*/g, ` ${name} `);
-    const hexString = line.match(/「[^「」]+「/g) || [];
-    hexString.forEach((item) => {
-      let t = 0;
-      const temp = item.replace(/「/g, (m) => (++t === 2 ? "」" : m));
-      line = line.replace(item, temp);
+  EXDArr.forEach((EXDLine, x) => {
+    const EXDStr = EXDLine.split('","');
+    const JPNewStr = JPNewArr[x].split('","');
+    EXDStr.forEach((str, y) => {
+      if (regKana.test(str) && str !== JPNewStr[y])
+        EXDArr[x] = EXDArr[x].replace(str, JPNewStr[y]);
     });
-    (EXDArr[idx] = line), bar.increment();
+    bar.increment();
   });
   fs.writeFileSync(EXD, EXDArr.join("\n"));
   bar.stop();
@@ -265,6 +251,7 @@ const old2new = (JPNew, strict = true) => {
     progress.Presets.shades_classic
   );
   bar.start(JPNewArr.length, 0);
+  const dic = JSON.parse(fs.readFileSync("./dictionary.json", "utf8"));
   JPNewArr.forEach((JPNewLine) => {
     const EXDStr = [];
     const index = JPNewLine.split(",")[0];
@@ -287,33 +274,12 @@ const old2new = (JPNew, strict = true) => {
           str === JPOldStr[i] &&
           EXDOldStr[i].length > 0 &&
           !regKana.test(EXDOldStr[i]) &&
-          (EXDOldStr[i] !== 0 || EXDOldStr[i] !== '0"')
+          EXDOldStr[i] !== '"' &&
+          EXDOldStr[i] !== "0" &&
+          EXDOldStr[i] !== '0"'
         )
-          EXDStr.push(EXDOldStr[i]);
-        else {
-          let [x, y] = [-1, -1];
-          JPOldArr.forEach((ele, num) => {
-            let [a, b] = [-1, -1];
-            if (x === -1 && y === -1) a = ele.indexOf(str) >= 0 ? num : a;
-            if (a > -1 && b < 0) b = ele.split('","').indexOf(str) || -1;
-            if (
-              a > -1 &&
-              b > -1 &&
-              EXDOldArr[a].split('","')[b].length > 0 &&
-              !regKana.test(EXDOldArr[a].split('","')[b])
-            )
-              [x, y] = [a, b];
-          });
-          const strTemp = EXDOldArr[x] ? EXDOldArr[x].split('","')[y] : null;
-          if (
-            x > -1 &&
-            y > -1 &&
-            strTemp &&
-            (strTemp !== 0 || strTemp !== '0"')
-          )
-            EXDStr.push(strTemp);
-          else EXDStr.push(str);
-        }
+          EXDStr.push(EXDOldStr[i]), (dic[str] = dic[str] || EXDOldStr[i]);
+        else EXDStr.push(dic[str] || str);
       });
     } else {
       JPNewLine.split('","').forEach((str, i) => {
@@ -333,6 +299,7 @@ const old2new = (JPNew, strict = true) => {
   }
   if (!fs.existsSync("EXD")) fs.mkdirSync("EXD");
   fs.writeFileSync(EXD, EXDArr.join("\n"));
+  fs.writeFileSync("./dictionary.json", JSON.stringify(dic));
   bar.stop();
 };
 
@@ -373,94 +340,80 @@ const integrate = (EXD) => {
   bar.stop();
 };
 
-// 自動計算hex
-const hexClac = (file) => {
-  let lines = fs.readFileSync(file, "utf8").split("\n");
-  const count = [0, 0];
-  lines.forEach((line, idx) => {
-    const hexString = line.match(/<hex:0208.*\>.+\<.*FF.+03>/g) || [];
-    // if (hexString.length > 0) console.log(hexString);
-    hexString.forEach((str) => {
-      let newStr = str.replaceAll("<hex:", "").replaceAll(">", "");
-      [...newStr].forEach((char) => {
-        if (!/[A-F0-9]/.test(char)) {
-          const newChar = encodeURIComponent(char).replaceAll("%", "");
-          newStr = newStr.replaceAll(char, newChar);
+// 比對版本微小差異
+const charCompare = (EXD, len) => {
+  const JPOld = EXD.replace("EXD", "JPOld");
+  const EXDOld = EXD.replace("EXD", "EXDOld");
+  const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
+  const JPOldArr = fs.existsSync(JPOld)
+    ? fs.readFileSync(JPOld, "utf8").split("\n")
+    : [];
+  const EXDOldArr = fs.existsSync(EXDOld)
+    ? fs.readFileSync(EXDOld, "utf8").split("\n")
+    : [];
+  EXDArr.forEach((EXDLine) => {
+    const EXDStr = EXDLine.split('","');
+    const index = EXDStr[0] + '"';
+    let JPOldStr = JPOldArr.find((ele) => ele.indexOf(index) === 0);
+    let EXDOldStr = EXDOldArr.find((ele) => ele.indexOf(index) === 0);
+    if (JPOldStr && EXDOldStr) {
+      JPOldStr = JPOldStr.split('","');
+      EXDOldStr = EXDOldStr.split('","');
+      EXDStr.forEach((str, i) => {
+        if (
+          regKana.test(str) &&
+          JPOldStr[i] &&
+          EXDOldStr[i] &&
+          !regKana.test(EXDOldStr[i])
+        ) {
+          const diff = Diff.diffChars(str, JPOldStr[i]);
+          if (diff.length === 2 || diff.length > len) return;
+          diff.forEach((part) => {
+            const color = part.added ? "green" : part.removed ? "red" : "grey";
+            process.stderr.write(part.value[color]);
+          });
+          console.log("\n===========================");
+          console.log(str);
+          console.log(JPOldStr[i]);
+          console.log(EXDOldStr[i]);
+          console.log("===========================");
         }
       });
-      const hexArr = [];
-      let hexLv = -1;
-      let hexNo = new Array(6).fill(0);
-      const newArr = newStr.match(/.{1,2}/g);
-      newArr.forEach((hex, i) => {
-        const prev = newArr[i - 1];
-        const next = newArr[i + 1];
-        // 第二個 FF 時，將 hexLv 返回一層，與前個 FF 同層
-        if (hex === "FF" && hexLv % 2 !== 0) hexLv--;
-        // 遇到 02 或 FF 時，新增一層
-        const flag = [[hex === "FF"]];
-        flag[1] = [hex === "02", newArr[i - 2] !== "02" || hexLv % 2 !== 0];
-        flag[1].push(...[prev !== "FF", prev !== "E8", prev !== "02"]);
-        if (flag[0].indexOf(false) === -1 || flag[1].indexOf(false) === -1)
-          hexLv++, hexNo[hexLv]++;
-        // 遇到斷點，返回一層
-        const flag2 = [hex === "EB"];
-        flag2[1] = hex === "E8" && next === "02";
-        flag2[2] = hex === "E9" && next === "08";
-        if (flag2.indexOf(true) !== -1 && hexLv % 2 !== 0)
-          (hexNo[hexLv] = 0), hexLv--;
-        // 遇到 03 結尾，返回一層
-        let flag3 = [hex === "03", prev !== "FF", prev !== "E8", prev !== "EB"];
-        // flag3.push(prev !== "02" || newArr[i - 2] !== "E8");
-        let flag4 = newArr[i - 2] !== "02" || newArr[i - 3] === "02";
-        flag4 = flag4 || newArr[i - 3] === "E8";
-        flag4 = flag4 || (newArr[i - 2] === "02" && newArr[i - 4] === "02");
-        if (flag3.indexOf(false) === -1 && flag4) (hexNo[hexLv] = 0), hexLv--;
-        if (i === newArr.length - 1) (hexNo[hexLv] = 0), hexLv--;
-
-        if (flag3.indexOf(false) === -1 && flag4 && hexLv === 0)
-          (hexLv = 0), (hexNo = new Array(6).fill(0));
-        // console.log(hexNo, hexLv, hex);
-
-        hexArr.forEach((arr) => {
-          const subArr = [...arr[0]].map((str) => Number(str));
-          const len = subArr.filter((x, j) => x !== 0 && x !== hexNo[j]).length;
-          if (len === 0 && !arr[2]) arr[1] += hex;
-          if (hexLv + 1 < subArr.filter((x) => x > 0).length) arr[2] = true;
-        });
-        if (flag[0].indexOf(false) === -1 || flag[1].indexOf(false) === -1)
-          hexArr.push([hexNo.join(""), hex]);
-        // console.log(hexLv, hex, JSON.stringify(hexArr));
-      });
-      hexArr.forEach((item) => {
-        let type = item[1].slice(0, 2);
-        let newItem = item[1].split("");
-        const len10 = item[1].length / 2;
-        if (type === "03") {
-          const len16 = (len10 - 2).toString(16).padStart(2, "0").toUpperCase();
-          newItem[4] = len16.substring(0, 1);
-          newItem[5] = len16.substring(1, 2);
-        }
-        if (type === "FF") {
-          const len16 = (len10 - 1).toString(16).padStart(2, "0").toUpperCase();
-          newItem[2] = len16.substring(0, 1);
-          newItem[3] = len16.substring(1, 2);
-        }
-        newItem = newItem.join("");
-        if (newItem !== item[1]) {
-          count[1]++;
-          console.log(newStr);
-          console.log("ORG：" + item[1]);
-          console.log("NEW：" + newItem);
-          console.log("========================================");
-        } else count[0]++;
-      });
-      // lines[idx] = lines[idx].replace(str, "<hex:" + newStr + ">");
-      // fs.writeFileSync(file, lines.join("\n"));
-    });
+    }
   });
-  console.log("O：" + count[0]);
-  console.log("X：" + count[1]);
+};
+
+// 調整主角名稱顯示方式
+const namesType = (EXD) => {
+  const JPNew = EXD.replace("EXD", "JPNew");
+  const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
+  const JPNewArr = fs.readFileSync(JPNew, "utf8").split("\n");
+  const bar = new progress.SingleBar(
+    {
+      format: format(EXD.replace(".exd.csv", "").padEnd(pad, " ")),
+      barsize: 20,
+    },
+    progress.Presets.shades_classic
+  );
+  bar.start(EXDArr.length, 0);
+  EXDArr.forEach((line, idx) => {
+    const full = "<hex:022903EB0203>";
+    const name = "<hex:022C0DFF07022903EB0203FF02200203>";
+    if (line.indexOf(full) > 0 && JPNewArr[idx].indexOf(name) > 0)
+      line = line.replace(full, name);
+    line = line
+      .replaceAll(/\s*<hex:022903EB0203>\s*/g, ` ${full} `)
+      .replaceAll(/\s*<hex:022C0DFF07022903EB0203FF02200203>\s*/g, ` ${name} `);
+    const hexString = line.match(/「[^「」]+「/g) || [];
+    hexString.forEach((item) => {
+      let t = 0;
+      const temp = item.replace(/「/g, (m) => (++t === 2 ? "」" : m));
+      line = line.replace(item, temp);
+    });
+    (EXDArr[idx] = line), bar.increment();
+  });
+  fs.writeFileSync(EXD, EXDArr.join("\n"));
+  bar.stop();
 };
 
 // 自動產生多版本
@@ -526,105 +479,4 @@ const produceEnVer = (ENNew) => {
     EXDENArr.join("\n").replaceAll("艾奧傑亞", "艾歐澤亞")
   );
   bar.stop();
-};
-
-// 將過度轉換中文轉回日文
-const cht2jp = (EXD) => {
-  const JPNew = EXD.replace("EXD", "JPNew");
-  const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
-  const JPNewArr = fs.existsSync(JPNew)
-    ? fs.readFileSync(JPNew, "utf8").split("\n")
-    : [];
-  const bar = new progress.SingleBar(
-    {
-      format: format(EXD.replace(".exd.csv", "").padEnd(pad, " ")),
-      barsize: 20,
-    },
-    progress.Presets.shades_classic
-  );
-  bar.start(EXDArr.length, 0);
-  EXDArr.forEach((EXDLine, x) => {
-    const EXDStr = EXDLine.split('","');
-    const JPNewStr = JPNewArr[x].split('","');
-    EXDStr.forEach((str, y) => {
-      if (regKana.test(str) && str !== JPNewStr[y])
-        EXDArr[x] = EXDArr[x].replace(str, JPNewStr[y]);
-    });
-    bar.increment();
-  });
-  fs.writeFileSync(EXD, EXDArr.join("\n"));
-  bar.stop();
-};
-
-// 偵測編碼錯誤
-const hexCheck = (EXD) => {
-  const content = fs.readFileSync(EXD, "utf8");
-  if (content.indexOf("�") >= 0) console.log(EXD);
-};
-
-// 比對版本微小差異
-const charCompare = (EXD, len) => {
-  const JPOld = EXD.replace("EXD", "JPOld");
-  const EXDOld = EXD.replace("EXD", "EXDOld");
-  const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
-  const JPOldArr = fs.existsSync(JPOld)
-    ? fs.readFileSync(JPOld, "utf8").split("\n")
-    : [];
-  const EXDOldArr = fs.existsSync(EXDOld)
-    ? fs.readFileSync(EXDOld, "utf8").split("\n")
-    : [];
-  EXDArr.forEach((EXDLine) => {
-    const EXDStr = EXDLine.split('","');
-    const index = EXDStr[0] + '"';
-    let JPOldStr = JPOldArr.find((ele) => ele.indexOf(index) === 0);
-    let EXDOldStr = EXDOldArr.find((ele) => ele.indexOf(index) === 0);
-    if (JPOldStr && EXDOldStr) {
-      JPOldStr = JPOldStr.split('","');
-      EXDOldStr = EXDOldStr.split('","');
-      EXDStr.forEach((str, i) => {
-        if (
-          regKana.test(str) &&
-          JPOldStr[i] &&
-          EXDOldStr[i] &&
-          !regKana.test(EXDOldStr[i])
-        ) {
-          const diff = Diff.diffChars(str, JPOldStr[i]);
-          if (diff.length === 2 || diff.length > len) return;
-          diff.forEach((part) => {
-            const color = part.added ? "green" : part.removed ? "red" : "grey";
-            process.stderr.write(part.value[color]);
-          });
-          console.log("\n===========================");
-          console.log(str);
-          console.log(JPOldStr[i]);
-          console.log(EXDOldStr[i]);
-          console.log("===========================");
-        }
-      });
-    }
-  });
-};
-
-// 其他測試用
-const other = (file) => {
-  let lines = fs.readFileSync(file, "utf8").split("\n");
-  lines.forEach((line) => {
-    const hexString = line.match(/「[^「」]+「/g) || [];
-    hexString.forEach((item) => {
-      let t = 0;
-      const newString = item.replace(/「/g, (m) => (++t === 2 ? "」" : m));
-      line = line.replace(item, newString);
-    });
-    if (hexString.length > 0) console.log(line);
-  });
-  // const a = "「中文「";
-  // const hexStringA = a.match(/「.+[^」].*「/g) || [];
-  // if (hexStringA.length > 0) console.log(hexStringA);
-};
-const other2 = () => {
-  console.log(
-    regHans.test(
-      '"598936","0","1","2","0","0","708","0","0","1","1","1","0","0","0","0","0","0","False","False","False","0","0","0"'
-    )
-  );
 };
