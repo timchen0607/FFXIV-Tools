@@ -33,7 +33,7 @@ const options = {
   22: "單項測試用",
 };
 // 檔案數量
-const fileLength = 6069;
+const fileLength = 6180;
 // 對齊填充寬度
 const pad = 60;
 // format 字串
@@ -304,8 +304,14 @@ const old2new = (JPNew, strict = true) => {
             )
               [x, y] = [a, b];
           });
-          const strTemp = EXDOldArr[x].split('","')[y];
-          if (x > -1 && y > -1 && (strTemp !== 0 || strTemp !== '0"')) strTemp;
+          const strTemp = EXDOldArr[x] ? EXDOldArr[x].split('","')[y] : null;
+          if (
+            x > -1 &&
+            y > -1 &&
+            strTemp &&
+            (strTemp !== 0 || strTemp !== '0"')
+          )
+            EXDStr.push(strTemp);
           else EXDStr.push(str);
         }
       });
