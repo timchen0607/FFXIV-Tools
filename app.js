@@ -23,15 +23,36 @@ const options = {
   3: "版本更新（嚴格模式）[JPNew,JPOld,EXDOld]",
   4: "版本更新（無視差異）[JPNew,JPOld,EXDOld]",
   5: "整合他人版本[EXD,EXDOth]",
-  6: "版本差異（全部）[EXD,JPOld,EXDOld]",
-  7: "版本差異（技能）[EXD,JPOld,EXDOld]",
-  8: "調整玩家姓名顯示模式[EXD,JPNew]",
-  9: "產生各版本中文化檔案[ENNew,FFXIV-TWN]",
+  6: "版本差異[EXD,JPOld,EXDOld]",
+  7: "調整玩家姓名顯示模式[EXD,JPNew]",
+  8: "產生各版本中文化檔案[ENNew,FFXIV-TWN]",
 };
 // 檔案數量
 const fileLength = 6180;
 // 對齊填充寬度
 const pad = 60;
+// 差異字數長度
+const diffCount = 6;
+// 差異忽略
+const diffText = [
+  ["蛮族", "友好部族", "蠻族", "友好部族"],
+  [
+    "<hex:02281CFF17436F6E74656E7446696E646572436F6E646974696F6EE8022703>",
+    "<hex:02281CFF17436F6E74656E7446696E646572436F6E646974696F6EE8022803>",
+    "<hex:02281CFF17436F6E74656E7446696E646572436F6E646974696F6EE8022703>",
+    "<hex:02281CFF17436F6E74656E7446696E646572436F6E646974696F6EE8022803>",
+  ],
+  ["アドレナリンゲージ", "リミットゲージ", "奮戰槽", "極限槽"],
+  [
+    "[都市やフィールドで使用可能]",
+    "[装備可能レベル:1 / アイテムレベル:1]",
+    "可以在主城及野外使用。",
+    "可裝備等級：1（裝備品級：1）",
+  ],
+  ["飾櫃", "鎧櫃", "", ""],
+  ["入った箱", "入った飾櫃", "", ""],
+  ["プレート上でサブコマンドから", "プレートのメニューから", "", ""],
+];
 // format 字串
 const format = (str) => str + "{bar}｜{percentage}%｜{value}/{total}";
 
@@ -71,16 +92,12 @@ const format = (str) => str + "{bar}｜{percentage}%｜{value}/{total}";
         readFiles("EXD").forEach((file) => integrate(file));
         break;
       case "6":
-        readFiles("EXD").forEach((file) => charCompare(file, 5));
+        readFiles("EXD").forEach((file) => charCompare(file, diffCount));
         break;
       case "7":
-        charCompare("./EXD/actiontransient_0_ja.exd.csv", 5);
-        // charCompare("./EXD/traittransient_0_ja.exd.csv", 5);
-        break;
-      case "8":
         readFiles("EXD").forEach((file) => namesType(file));
         break;
-      case "9":
+      case "8":
         readFiles("../FFXIV-TWN/EXD").forEach((file) => produceJaVer(file));
         readFiles("ENNew").forEach(
           (file) => (hex2txt(file), produceEnVer(file))
@@ -255,37 +272,58 @@ const old2new = (JPNew, strict = true) => {
   JPNewArr.forEach((JPNewLine) => {
     const EXDStr = [];
     const index = JPNewLine.split(",")[0];
-    const JPOldLine = JPOldArr.find((ele) => ele.indexOf(index) === 0);
-    const EXDOldLine = EXDOldArr.find((ele) => ele.indexOf(index) === 0);
-    const JPOldStr = JPOldLine ? JPOldLine.split('","') : null;
-    const EXDOldStr = EXDOldLine ? EXDOldLine.split('","') : null;
-    if (
-      !regKana.test(EXDOldLine) &&
-      regHans.test(EXDOldLine) &&
-      JPNewLine === JPOldLine
-    )
-      EXDStr.push(EXDOldLine);
+    const JOLine = JPOldArr.find((ele) => ele.indexOf(index) === 0);
+    const EOLine = EXDOldArr.find((ele) => ele.indexOf(index) === 0);
+    const JOStr = JOLine ? JOLine.split('","') : null;
+    const EOStr = EOLine ? EOLine.split('","') : null;
+    if (!regKana.test(EOLine) && regHans.test(EOLine) && JPNewLine === JOLine)
+      EXDStr.push(EOLine);
     else if (strict) {
       JPNewLine.split('","').forEach((str, i) => {
+        const flagA = JOStr && EOStr && JOStr[i] && EOStr[i];
+        const check = (str) => str !== '"' && str !== "0" && str !== '0"';
+        if (flagA) {
+          diffText.forEach((x) => {
+            JOStr[i] = JOStr[i].replaceAll(x[0], x[1]);
+            EOStr[i] = EOStr[i].replaceAll(x[2], x[3]);
+          });
+        }
         if (!regJPHans.test(str) || str === '"') EXDStr.push(str);
         else if (
-          JPOldStr &&
-          EXDOldStr &&
-          str === JPOldStr[i] &&
-          EXDOldStr[i].length > 0 &&
-          !regKana.test(EXDOldStr[i]) &&
-          EXDOldStr[i] !== '"' &&
-          EXDOldStr[i] !== "0" &&
-          EXDOldStr[i] !== '0"'
+          flagA &&
+          str === JOStr[i] &&
+          EOStr[i].length > 0 &&
+          !regKana.test(EOStr[i]) &&
+          check(EOStr[i])
         )
-          EXDStr.push(EXDOldStr[i]), (dic[str] = dic[str] || EXDOldStr[i]);
-        else EXDStr.push(dic[str] || str);
+          EXDStr.push(EOStr[i]), (dic[str] = dic[str] || EOStr[i]);
+        else if (dic[str]) EXDStr.push(dic[str]);
+        else {
+          let [x, y] = [-1, -1];
+          JPOldArr.forEach((ele, num) => {
+            diffText.forEach((x) => (ele = ele.replaceAll(x[0], x[1])));
+            let [a, b] = [-1, -1];
+            if (x === -1 && y === -1) a = ele.indexOf(str) >= 0 ? num : a;
+            if (a > -1 && b < 0) b = ele.split('","').indexOf(str) || -1;
+            const temp = EXDOldArr[a] ? EXDOldArr[a].split('","')[b] : null;
+            if (a > -1 && b > -1 && temp.length > 0 && !regKana.test(temp))
+              [x, y] = [a, b];
+          });
+          let strTemp = null;
+          if (EXDOldArr[x]) {
+            strTemp = EXDOldArr[x].split('","')[y];
+            diffText.forEach((x) => (strTemp = strTemp.replaceAll(x[2], x[3])));
+          }
+          if (strTemp && check(strTemp))
+            EXDStr.push(strTemp), (dic[str] = dic[str] || strTemp);
+          else EXDStr.push(str);
+        }
       });
     } else {
       JPNewLine.split('","').forEach((str, i) => {
-        if (!regJPHans.test(str) || str === '"' || !EXDOldStr) EXDStr.push(str);
-        else if (!EXDOldStr[i] || EXDOldStr[i] === '"') EXDStr.push(str);
-        else EXDStr.push(EXDOldStr[i]);
+        if (!regJPHans.test(str) || str === '"' || !EOStr) EXDStr.push(str);
+        else if (!EOStr[i] || EOStr[i] === '"') EXDStr.push(str);
+        else EXDStr.push(EOStr[i]);
       });
     }
     EXDArr.push(EXDStr.join('","'));
@@ -322,7 +360,7 @@ const integrate = (EXD) => {
       strOld = EXDOldArr[idx] ? EXDOldArr[idx].split('","')[x] : null;
       if (
         (regKana.test(str) ||
-          /[\u2026]+/.test(str) ||
+          /^[\u2026]+/.test(str) ||
           /^[\uff01]+/.test(str) ||
           /^[\uff1f]+/.test(str)) &&
         !regKana.test(strOld) &&
@@ -354,19 +392,21 @@ const charCompare = (EXD, len) => {
   EXDArr.forEach((EXDLine) => {
     const EXDStr = EXDLine.split('","');
     const index = EXDStr[0] + '"';
-    let JPOldStr = JPOldArr.find((ele) => ele.indexOf(index) === 0);
-    let EXDOldStr = EXDOldArr.find((ele) => ele.indexOf(index) === 0);
-    if (JPOldStr && EXDOldStr) {
-      JPOldStr = JPOldStr.split('","');
-      EXDOldStr = EXDOldStr.split('","');
+    let JOStr = JPOldArr.find((ele) => ele.indexOf(index) === 0);
+    let EOStr = EXDOldArr.find((ele) => ele.indexOf(index) === 0);
+    if (JOStr && EOStr) {
+      (JOStr = JOStr.split('","')), (EOStr = EOStr.split('","'));
       EXDStr.forEach((str, i) => {
         if (
           regKana.test(str) &&
-          JPOldStr[i] &&
-          EXDOldStr[i] &&
-          !regKana.test(EXDOldStr[i])
+          JOStr[i] &&
+          EOStr[i] &&
+          EOStr[i] !== '"' &&
+          EOStr[i] !== "0" &&
+          EOStr[i] !== '0"' &&
+          !regKana.test(EOStr[i])
         ) {
-          const diff = Diff.diffChars(str, JPOldStr[i]);
+          const diff = Diff.diffChars(str, JOStr[i]);
           if (diff.length === 2 || diff.length > len) return;
           diff.forEach((part) => {
             const color = part.added ? "green" : part.removed ? "red" : "grey";
@@ -374,8 +414,8 @@ const charCompare = (EXD, len) => {
           });
           console.log("\n===========================");
           console.log(str);
-          console.log(JPOldStr[i]);
-          console.log(EXDOldStr[i]);
+          console.log(JOStr[i]);
+          console.log(EOStr[i]);
           console.log("===========================");
         }
       });
