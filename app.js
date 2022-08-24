@@ -55,6 +55,13 @@ const diffText = [
 ];
 // format 字串
 const format = (str) => str + "{bar}｜{percentage}%｜{value}/{total}";
+const fmtPath = (str) =>
+  str
+    .replace(".exd.csv", "")
+    .replace("\\quest\\", "\\q\\")
+    .replace("\\custom\\", "\\c\\")
+    .replace("\\cut_scene\\", "\\c_s\\")
+    .padEnd(pad, " ");
 
 // 程式入口處
 (() => {
@@ -157,10 +164,7 @@ const hex2txt = (file) => {
     .replace(/"QA荒987唐DC"/g, '"\n"')
     .split("\n");
   const bar = new progress.SingleBar(
-    {
-      format: format(file.replace(".exd.csv", "").padEnd(pad, " ")),
-      barsize: 20,
-    },
+    { format: format(fmtPath(file)), barsize: 20 },
     progress.Presets.shades_classic
   );
   bar.start(content.length, 0);
@@ -227,10 +231,7 @@ const cht2jp = (EXD) => {
     ? fs.readFileSync(JPNew, "utf8").split("\n")
     : [];
   const bar = new progress.SingleBar(
-    {
-      format: format(EXD.replace(".exd.csv", "").padEnd(pad, " ")),
-      barsize: 20,
-    },
+    { format: format(fmtPath(EXD)), barsize: 20 },
     progress.Presets.shades_classic
   );
   bar.start(EXDArr.length, 0);
@@ -261,10 +262,7 @@ const old2new = (JPNew, strict = true) => {
     : [];
   let EXDArr = [];
   const bar = new progress.SingleBar(
-    {
-      format: format(EXD.replace(".exd.csv", "").padEnd(pad, " ")),
-      barsize: 20,
-    },
+    { format: format(fmtPath(EXD)), barsize: 20 },
     progress.Presets.shades_classic
   );
   bar.start(JPNewArr.length, 0);
@@ -347,10 +345,7 @@ const integrate = (EXD) => {
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
   const EXDOldArr = fs.readFileSync(EXDOld, "utf8").split("\n");
   const bar = new progress.SingleBar(
-    {
-      format: format(EXD.replace(".exd.csv", "").padEnd(pad, " ")),
-      barsize: 20,
-    },
+    { format: format(fmtPath(EXD)), barsize: 20 },
     progress.Presets.shades_classic
   );
   bar.start(EXDArr.length, 0);
@@ -429,10 +424,7 @@ const namesType = (EXD) => {
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
   const JPNewArr = fs.readFileSync(JPNew, "utf8").split("\n");
   const bar = new progress.SingleBar(
-    {
-      format: format(EXD.replace(".exd.csv", "").padEnd(pad, " ")),
-      barsize: 20,
-    },
+    { format: format(fmtPath(EXD)), barsize: 20 },
     progress.Presets.shades_classic
   );
   bar.start(EXDArr.length, 0);
@@ -467,22 +459,15 @@ const mkdir = (path) => {
   }
 };
 const produceJaVer = (path) => {
-  const newPath = path.replace("..\\FFXIV-TWN\\EXD", "TW");
   const newPathOG = path.replace("..\\FFXIV-TWN\\EXD", "TW[OG]");
   const EXD = fs.readFileSync(path, "utf8");
   const bar = new progress.SingleBar(
-    {
-      format: format(newPath.replace(".exd.csv", "").padEnd(pad, " ")),
-      barsize: 20,
-    },
+    { format: format(fmtPath(newPathOG)), barsize: 20 },
     progress.Presets.shades_classic
   );
-  bar.start(3, 0);
-  mkdir(newPath), mkdir(newPathOG), bar.increment();
-  fs.writeFileSync(newPath, EXD), bar.increment();
+  bar.start(1, 0), mkdir(newPathOG);
   fs.writeFileSync(newPathOG, EXD.replaceAll("艾奧傑亞", "艾歐澤亞"));
-  bar.increment();
-  bar.stop();
+  bar.increment(), bar.stop();
 };
 const produceEnVer = (ENNew) => {
   const EXD = ENNew.replace("ENNew\\", "..\\FFXIV-TWN\\EXD\\").replace(
@@ -495,10 +480,7 @@ const produceEnVer = (ENNew) => {
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
   const EXDENArr = [];
   const bar = new progress.SingleBar(
-    {
-      format: format(newPath.replace(".exd.csv", "").padEnd(pad, " ")),
-      barsize: 20,
-    },
+    { format: format(fmtPath(newPath)), barsize: 20 },
     progress.Presets.shades_classic
   );
   bar.start(EXDArr.length, 0);
