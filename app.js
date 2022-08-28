@@ -32,27 +32,9 @@ const fileLength = 6180;
 // 對齊填充寬度
 const pad = 60;
 // 差異字數長度
-const diffCount = 6;
+const diffCount = 15;
 // 差異忽略
-const diffText = [
-  ["蛮族", "友好部族", "蠻族", "友好部族"],
-  [
-    "<hex:02281CFF17436F6E74656E7446696E646572436F6E646974696F6EE8022703>",
-    "<hex:02281CFF17436F6E74656E7446696E646572436F6E646974696F6EE8022803>",
-    "<hex:02281CFF17436F6E74656E7446696E646572436F6E646974696F6EE8022703>",
-    "<hex:02281CFF17436F6E74656E7446696E646572436F6E646974696F6EE8022803>",
-  ],
-  ["アドレナリンゲージ", "リミットゲージ", "奮戰槽", "極限槽"],
-  [
-    "[都市やフィールドで使用可能]",
-    "[装備可能レベル:1 / アイテムレベル:1]",
-    "可以在主城及野外使用。",
-    "可裝備等級：1（裝備品級：1）",
-  ],
-  ["飾櫃", "鎧櫃", "", ""],
-  ["入った箱", "入った飾櫃", "", ""],
-  ["プレート上でサブコマンドから", "プレートのメニューから", "", ""],
-];
+const diffText = [["", "", "", ""]];
 // format 字串
 const format = (str) => str + "{bar}｜{percentage}%｜{value}/{total}";
 const fmtPath = (str) =>
@@ -99,7 +81,7 @@ const fmtPath = (str) =>
         readFiles("EXD").forEach((file) => integrate(file));
         break;
       case "6":
-        readFiles("EXD").forEach((file) => charCompare(file, diffCount));
+        readFiles("EXD").forEach((file) => charCompare(file));
         break;
       case "7":
         readFiles("EXD").forEach((file) => namesType(file));
@@ -374,7 +356,7 @@ const integrate = (EXD) => {
 };
 
 // 比對版本微小差異
-const charCompare = (EXD, len) => {
+const charCompare = (EXD) => {
   const JPOld = EXD.replace("EXD", "JPOld");
   const EXDOld = EXD.replace("EXD", "EXDOld");
   const EXDArr = fs.readFileSync(EXD, "utf8").split("\n");
@@ -402,7 +384,7 @@ const charCompare = (EXD, len) => {
           !regKana.test(EOStr[i])
         ) {
           const diff = Diff.diffChars(str, JOStr[i]);
-          if (diff.length === 2 || diff.length > len) return;
+          if (diff.length !== diffCount) return;
           diff.forEach((part) => {
             const color = part.added ? "green" : part.removed ? "red" : "grey";
             process.stderr.write(part.value[color]);
