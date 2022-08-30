@@ -336,11 +336,9 @@ const integrate = (EXD) => {
     line.split('","').forEach((str, x) => {
       strOld = EXDOldArr[idx] ? EXDOldArr[idx].split('","')[x] : null;
       if (
-        (regKana.test(str) ||
-          /^[\u2026]+/.test(str) ||
-          /^[\uff01]+/.test(str) ||
-          /^[\uff1f]+/.test(str)) &&
+        regKana.test(str) &&
         !regKana.test(strOld) &&
+        !/^[…！？。"]+$/.test(strOld) &&
         strOld !== "0" &&
         strOld !== '0"' &&
         strOld !== '"' &&
