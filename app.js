@@ -286,8 +286,7 @@ const old2new = (JPNew, strict = true) => {
             if (x === -1 && y === -1) a = ele.indexOf(str) >= 0 ? num : a;
             if (a > -1 && b < 0) b = ele.split('","').indexOf(str) || -1;
             const temp = EXDOldArr[a] ? EXDOldArr[a].split('","')[b] : null;
-            if (a > -1 && b > -1 && temp.length > 0 && !regKana.test(temp))
-              [x, y] = [a, b];
+            if (temp && temp.length > 0 && !regKana.test(temp)) [x, y] = [a, b];
           });
           let strTemp = null;
           if (EXDOldArr[x]) {
