@@ -248,7 +248,7 @@ const old2new = (JPNew, strict = true) => {
     progress.Presets.shades_classic
   );
   bar.start(JPNewArr.length, 0);
-  const dic = JSON.parse(fs.readFileSync("./dictionary.json", "utf8"));
+  const dic = JSON.parse(fs.readFileSync("./dict.json", "utf8"));
   JPNewArr.forEach((JPNewLine) => {
     const EXDStr = [];
     const index = JPNewLine.split(",")[0];
@@ -316,7 +316,7 @@ const old2new = (JPNew, strict = true) => {
   }
   if (!fs.existsSync("EXD")) fs.mkdirSync("EXD");
   fs.writeFileSync(EXD, EXDArr.join("\n"));
-  fs.writeFileSync("./dictionary.json", JSON.stringify(dic));
+  fs.writeFileSync("./dict.json", JSON.stringify(dic));
   bar.stop();
 };
 
