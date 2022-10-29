@@ -19,13 +19,15 @@ const regKana = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
 const options = {
   0: "將 Hex 編碼轉換為文字[EXD]",
   1: "將簡體中文轉換為正體中文[EXD]",
-  2: "恢復日文錯誤轉換[EXD,JPNew]",
-  3: "版本更新（嚴格模式）[JPNew,JPOld,EXDOld]",
-  4: "版本更新（無視差異）[JPNew,JPOld,EXDOld]",
-  5: "整合他人版本[EXD,EXDOth]",
-  6: "版本差異[EXD,JPOld,EXDOld]",
+  2: "版本更新（嚴格模式）[JPNew,JPOld,EXDOld]",
+  3: "版本更新（無視差異）[JPNew,JPOld,EXDOld]",
+  4: "版本更新（中服嚴格）[JPNew,JPOld,EXDOld]",
+  5: "版本更新（中服無視）[JPNew,JPOld,EXDOld]",
+  6: "整合他人版本[EXD,EXDOth]",
   7: "調整玩家姓名顯示模式[EXD,JPNew]",
-  8: "產生各版本中文化檔案[ENNew,FFXIV-TWN]",
+  8: "恢復日文過度轉換[EXD,JPNew]",
+  9: "產生各版本中文化檔案[ENNew,FFXIV-TWN]",
+  10: "版本差異[EXD,JPOld,EXDOld]",
 };
 // 檔案數量
 const fileLength = 6180;
@@ -69,28 +71,34 @@ const fmtPath = (str) =>
         bar.stop();
         break;
       case "2":
-        readFiles("EXD").forEach((file) => cht2jp(file));
+        readFiles("JPNew").forEach((file) => old2new(file, true, true));
         break;
       case "3":
-        readFiles("JPNew").forEach((file) => old2new(file));
+        readFiles("JPNew").forEach((file) => old2new(file, true, false));
         break;
       case "4":
-        readFiles("JPNew").forEach((file) => old2new(file, false));
+        readFiles("JPNew").forEach((file) => old2new(file, false, true));
         break;
       case "5":
-        readFiles("EXD").forEach((file) => integrate(file));
+        readFiles("JPNew").forEach((file) => old2new(file, false, false));
         break;
       case "6":
-        readFiles("EXD").forEach((file) => charCompare(file));
+        readFiles("EXD").forEach((file) => integrate(file));
         break;
       case "7":
         readFiles("EXD").forEach((file) => namesType(file));
         break;
       case "8":
+        readFiles("EXD").forEach((file) => cht2jp(file));
+        break;
+      case "9":
         readFiles("../FFXIV-TWN/EXD").forEach((file) => produceJaVer(file));
         readFiles("ENNew").forEach(
           (file) => (hex2txt(file), produceEnVer(file))
         );
+        break;
+      case "A":
+        readFiles("EXD").forEach((file) => charCompare(file));
         break;
       default:
         rl.close();
@@ -231,7 +239,7 @@ const cht2jp = (EXD) => {
 };
 
 // 將舊版本更新至新版本
-const old2new = (JPNew, strict = true) => {
+const old2new = (JPNew, saveDict, strict) => {
   const JPOld = JPNew.replace("JPNew", "JPOld");
   const EXDOld = JPNew.replace("JPNew", "EXDOld");
   const EXD = JPNew.replace("JPNew", "EXD");
@@ -256,7 +264,12 @@ const old2new = (JPNew, strict = true) => {
     const EOLine = EXDOldArr.find((ele) => ele.indexOf(index) === 0);
     const JOStr = JOLine ? JOLine.split('","') : null;
     const EOStr = EOLine ? EOLine.split('","') : null;
-    if (!regKana.test(EOLine) && regHans.test(EOLine) && JPNewLine === JOLine)
+    if (
+      !regKana.test(EOLine) &&
+      regHans.test(EOLine) &&
+      JPNewLine === JOLine &&
+      saveDict
+    )
       EXDStr.push(EOLine);
     else if (strict) {
       JPNewLine.split('","').forEach((str, i) => {
@@ -275,9 +288,10 @@ const old2new = (JPNew, strict = true) => {
           EOStr[i].length > 0 &&
           !regKana.test(EOStr[i]) &&
           check(EOStr[i])
-        )
-          EXDStr.push(EOStr[i]), (dic[str] = dic[str] || EOStr[i]);
-        else if (dic[str]) EXDStr.push(dic[str]);
+        ) {
+          EXDStr.push(EOStr[i]);
+          if (saveDict) dic[str] = dic[str] || EOStr[i];
+        } else if (dic[str]) EXDStr.push(dic[str]);
         else {
           let [x, y] = [-1, -1];
           JPOldArr.forEach((ele, num) => {
@@ -293,9 +307,10 @@ const old2new = (JPNew, strict = true) => {
             strTemp = EXDOldArr[x].split('","')[y];
             diffText.forEach((x) => (strTemp = strTemp.replaceAll(x[2], x[3])));
           }
-          if (strTemp && check(strTemp))
-            EXDStr.push(strTemp), (dic[str] = dic[str] || strTemp);
-          else EXDStr.push(str);
+          if (strTemp && check(strTemp)) {
+            EXDStr.push(strTemp);
+            if (saveDict) dic[str] = dic[str] || EOStr[i];
+          } else EXDStr.push(str);
         }
       });
     } else {
