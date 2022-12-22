@@ -12,6 +12,7 @@ const regAllHans =
   /^[\u201C\u201D\u3000-\u303f\u3040-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+$/;
 const regHans =
   /[\u201C\u201D\u2026\u3000-\u303f\u3040-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+/;
+const regEnglish = /^[A-Za-z\s/-<>]+/;
 const regJPHans = /[一-龠]+|[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
 const regKana = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
 
@@ -281,7 +282,17 @@ const old2new = (JPNew, saveDict, strict) => {
             EOStr[i] = EOStr[i].replaceAll(x[2], x[3]);
           });
         }
-        if (!regJPHans.test(str) || str === '"') EXDStr.push(str);
+        if (
+          (!regJPHans.test(str) && !regEnglish.test(str)) ||
+          str === "True" ||
+          str === 'True"' ||
+          str === "False" ||
+          str === 'False"' ||
+          str === "FF" ||
+          str === 'FF"' ||
+          str === '"'
+        )
+          EXDStr.push(str);
         else if (
           flagA &&
           str === JOStr[i] &&
@@ -315,7 +326,18 @@ const old2new = (JPNew, saveDict, strict) => {
       });
     } else {
       JPNewLine.split('","').forEach((str, i) => {
-        if (!regJPHans.test(str) || str === '"' || !EOStr) EXDStr.push(str);
+        if (
+          (!regJPHans.test(str) && !regEnglish.test(str)) ||
+          str === "True" ||
+          str === 'True"' ||
+          str === "False" ||
+          str === 'False"' ||
+          str === "FF" ||
+          str === 'FF"' ||
+          str === '"' ||
+          !EOStr
+        )
+          EXDStr.push(str);
         else if (!EOStr[i] || EOStr[i] === '"') EXDStr.push(str);
         else EXDStr.push(EOStr[i]);
       });
@@ -350,7 +372,13 @@ const integrate = (EXD) => {
     line.split('","').forEach((str, x) => {
       strOld = EXDOldArr[idx] ? EXDOldArr[idx].split('","')[x] : null;
       if (
-        regKana.test(str) &&
+        (regKana.test(str) || regEnglish.test(str)) &&
+        str !== "True" &&
+        str !== 'True"' &&
+        str !== "False" &&
+        str !== 'False"' &&
+        str !== "FF" &&
+        str !== 'FF"' &&
         !regKana.test(strOld) &&
         !/^[…！？。"]+$/.test(strOld) &&
         strOld !== "0" &&
