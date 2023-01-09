@@ -147,6 +147,10 @@ const hex2txt = (file) => {
       "<hex:02091FE802FF01FF0263FF0261FF0273FF036361FF036373FF036173FF0463617303>"
     )
     .replace(
+      "https://na.finalfantasyxiv.com/lodestone/playguide/?utm_source=game&utm_medium=main_menu&utm_campaign=playguide",
+      "https://forms.gle/ipnKKou4FKV1hJ1e8"
+    )
+    .replace(
       "https://jp.finalfantasyxiv.com/lodestone/playguide/?utm_source=game&utm_medium=main_menu&utm_campaign=playguide",
       "https://forms.gle/ipnKKou4FKV1hJ1e8"
     )
