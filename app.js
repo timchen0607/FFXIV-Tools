@@ -456,9 +456,9 @@ const generatorENEXD = (ENPath) => {
   });
   mkdir(ENEXD), mkdir(ENEXDOG);
   fs.writeFileSync(ENEXD, ENEXDArr.join("\n"));
-  fs.writeFileSync(
-    ENEXDOG,
-    ENEXDArr.join("\n").replaceAll("艾奧傑亞", "艾歐澤亞")
-  );
+  // fs.writeFileSync(
+  //   ENEXDOG,
+  //   ENEXDArr.join("\n").replaceAll("艾奧傑亞", "艾歐澤亞")
+  // );
   bar.stop();
 };
