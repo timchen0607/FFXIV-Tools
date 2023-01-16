@@ -113,7 +113,7 @@ const getArrData = (path) => fs.readFileSync(path, "utf8").split("\n");
         readFiles("EXD").forEach((file) => charCompare(file));
         break;
       case "9":
-        // readFiles("../FFXIV-TWN/EXD").forEach((file) => generatorJAEXD(file));
+        // readFiles("../FFXIV-TWN/EXDEA").forEach((file) => generatorJAEXD(file));
         readFiles("ENNew").forEach((file) => generatorENEXD(file));
         break;
       default:
@@ -427,7 +427,7 @@ const charCompare = (EXD) => {
 
 // 9: "產生各版本中文化檔案[ENNew,FFXIV-TWN]"
 const generatorJAEXD = (path) => {
-  const JAEXDOG = path.replace("..\\FFXIV-TWN\\EXD", "JAEXDOG");
+  const JAEXDOG = path.replace("..\\FFXIV-TWN\\EXDEA", "JAEXDOG");
   const EXD = fs.readFileSync(path, "utf8");
   const bar = new progress.SingleBar(...pgs(JAEXDOG));
   bar.start(1, 0), mkdir(JAEXDOG);
@@ -435,7 +435,7 @@ const generatorJAEXD = (path) => {
   bar.increment(), bar.stop();
 };
 const generatorENEXD = (ENPath) => {
-  let EXD = ENPath.replace("ENNew\\", "..\\FFXIV-TWN\\EXD\\");
+  let EXD = ENPath.replace("ENNew\\", "..\\FFXIV-TWN\\EXDEA\\");
   EXD = EXD.replace("_en.exd", "_ja.exd");
   const ENEXD = ENPath.replace("ENNew\\", "ENEXD\\");
   const ENEXDOG = ENPath.replace("ENNew\\", "ENEXDOG\\");
