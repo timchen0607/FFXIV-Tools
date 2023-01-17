@@ -438,7 +438,7 @@ const generatorENEXD = (ENPath) => {
   let EXD = ENPath.replace("ENNew\\", "..\\FFXIV-TWN\\EXDEA\\");
   EXD = EXD.replace("_en.exd", "_ja.exd");
   const ENEXD = ENPath.replace("ENNew\\", "ENEXD\\");
-  const ENEXDOG = ENPath.replace("ENNew\\", "ENEXDOG\\");
+  // const ENEXDOG = ENPath.replace("ENNew\\", "ENEXDOG\\");
   const EPArr = fs.readFileSync(ENPath, "utf8").split("\n");
   const ENArr = fs.readFileSync(EXD, "utf8").split("\n");
   const ENEXDArr = [];
@@ -454,7 +454,8 @@ const generatorENEXD = (ENPath) => {
     ENEXDArr.push(EXDENStr.join('","'));
     bar.increment();
   });
-  mkdir(ENEXD), mkdir(ENEXDOG);
+  mkdir(ENEXD);
+  // mkdir(ENEXDOG);
   fs.writeFileSync(ENEXD, ENEXDArr.join("\n"));
   // fs.writeFileSync(
   //   ENEXDOG,
