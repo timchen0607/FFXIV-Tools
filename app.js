@@ -22,6 +22,7 @@ const options = {
   0: "將 Hex 編碼轉換為文字[EXD]",
   1: "將簡體中文轉換為正體中文[EXD]",
   2: "版本更新[JPNew,JPOld,EXDOld]",
+  3: "查詢/刪除字典",
   4: "字典更新（嚴格）[JPNew,JPOld,EXDOld]",
   5: "字典更新（寬鬆）[JPNew,JPOld,EXDOld]",
   6: "整合他人版本[EXD,EXDOth]",
@@ -97,6 +98,9 @@ const getArrData = (path) => fs.readFileSync(path, "utf8").split("\n");
         readFiles("JPNew").forEach((file) => old2new(file));
         break;
       case "3":
+        console.log(dic["空ラベル"]);
+        // delete dic["空ラベル"];
+        // fs.writeFileSync("./dict.json", JSON.stringify(dic));
         break;
       case "4":
         readFiles("JPNew").forEach((file) => updateDict(file));
@@ -301,7 +305,7 @@ const updateDict = (JPNew, replace = true) => {
     if (JNLine === JOLine && !regKana.test(EOLine)) {
       const EOStr = EOLine?.split('","');
       hans?.forEach((str) => {
-        if (str === '"' || !str) return;
+        if (str === '"' || !str || EOStr[idx] === '"' || !EOStr[idx]) return;
         const idx = JNStr.indexOf(str);
         if (!dic[str])
           (dic[str] = {}), (dic[str].value = EOStr[idx]), log(str, EOStr[idx]);
