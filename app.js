@@ -4,6 +4,7 @@ const path = require("path");
 const readline = require("readline");
 const OpenCC = require("opencc-js");
 const lib = require("./library");
+const dic = JSON.parse(fs.readFileSync("./dict.json", "utf8"));
 require("colors");
 const Diff = require("diff");
 const progress = require("cli-progress");
@@ -99,9 +100,11 @@ const getArrData = (path) => fs.readFileSync(path, "utf8").split("\n");
         break;
       case "4":
         readFiles("JPNew").forEach((file) => updateDict(file));
+        fs.writeFileSync("./dict.json", JSON.stringify(dic));
         break;
       case "5":
         readFiles("JPNew").forEach((file) => updateDict(file, false));
+        fs.writeFileSync("./dict.json", JSON.stringify(dic));
         break;
       case "6":
         readFiles("EXD").forEach((file) => integrate(file));
@@ -245,7 +248,6 @@ const cht2jp = (EXD, ENArr) => {
 };
 
 // 2: "版本更新[JPNew,JPOld,EXDOld]"
-const dic = JSON.parse(fs.readFileSync("./dict.json", "utf8"));
 const old2new = (JPNew, saveDict, strict) => {
   const EXDNew = JPNew.replace("JPNew", "EXD");
   const JPOld = JPNew.replace("JPNew", "JPOld");
@@ -262,7 +264,6 @@ const old2new = (JPNew, saveDict, strict) => {
     const EOLine = EOArr?.find((line) => line.indexOf(idx) === 0);
     const ENStr = [];
     const EOStr = EOLine?.split('","');
-
     if (JNLine === JOLine && !regKana.test(EOLine)) ENStr.push(...EOStr);
     else {
       const JNStr = JNLine.split('","').map((str) => {
@@ -285,25 +286,22 @@ const old2new = (JPNew, saveDict, strict) => {
 // 4: "字典更新（嚴格）[JPNew,JPOld,EXDOld]"
 // 5: "字典更新（寬鬆）[JPNew,JPOld,EXDOld]"
 const updateDict = (JPNew, replace = true) => {
-  const dic = JSON.parse(fs.readFileSync("./dict.json", "utf8"));
-  const EXDNew = JPNew.replace("JPNew", "EXD");
   const JPOld = JPNew.replace("JPNew", "JPOld");
   const EXDOld = JPNew.replace("JPNew", "EXDOld");
   const JNArr = getArrData(JPNew);
   const JOArr = fs.existsSync(JPOld) ? getArrData(JPOld) : null;
   const EOArr = fs.existsSync(JPOld) ? getArrData(EXDOld) : null;
-
-  console.log(fmtPath(EXDNew));
+  if (!replace) console.log(fmtPath(JPNew));
   const log = (k, v) => console.log(`\n${k} ： ${v}`);
   JNArr.forEach((JNLine) => {
     const JNStr = JNLine.split('","');
     const JOLine = JOArr?.find((line) => line.indexOf(JNStr[0]) === 0);
     const EOLine = EOArr?.find((line) => line.indexOf(JNStr[0]) === 0);
     const hans = JNStr.filter((str) => regJPHans.test(str) && !dic[str]);
-
     if (JNLine === JOLine && !regKana.test(EOLine)) {
       const EOStr = EOLine?.split('","');
       hans?.forEach((str) => {
+        if (str === '"' || !str) return;
         const idx = JNStr.indexOf(str);
         if (!dic[str])
           (dic[str] = {}), (dic[str].value = EOStr[idx]), log(str, EOStr[idx]);
@@ -327,7 +325,6 @@ const updateDict = (JPNew, replace = true) => {
       }
     }
   });
-  fs.writeFileSync("./dict.json", JSON.stringify(dic));
 };
 
 // 6: "整合他人版本[EXD,EXDOth]"
