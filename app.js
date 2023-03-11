@@ -10,25 +10,24 @@ const Diff = require("diff");
 const progress = require("cli-progress");
 const interface = { input: process.stdin, output: process.stdout };
 const regAllHans =
-  /^[\u201C\u201D\u3000-\u303f\u3040-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+$/;
+  /^[\u201C\u201D\u3000-\u303f\u3040-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+$/u;
 const regHans =
-  /[\u201C\u201D\u2026\u3000-\u303f\u3040-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+/;
-const regEnglish = /^[A-Za-z\s/-<>]+/;
+  /[\u201C\u201D\u2026\u3000-\u303f\u3040-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+/u;
+const regEnglish = /^[A-Za-z\s/-<>\.\"]+/;
 const regJPHans = /[一-龠]+|[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
 const regKana = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
+const regMark = /^[…！？。"]+$/;
 
 // 模組列表
 const options = {
   0: "將 Hex 編碼轉換為文字[EXD]",
   1: "將簡體中文轉換為正體中文[EXD]",
   2: "版本更新[JPNew,JPOld,EXDOld]",
-  3: "查詢/刪除字典",
-  4: "字典更新（嚴格）[JPNew,JPOld,EXDOld]",
-  5: "字典更新（寬鬆）[JPNew,JPOld,EXDOld]",
-  6: "整合他人版本[EXD,EXDOth]",
-  7: "調整玩家姓名顯示模式[EXD,JPNew]",
-  8: "列出版本細微差異[EXD,JPOld,EXDOld]",
-  9: "產生各版本中文化檔案[ENNew,FFXIV-TWN]",
+  3: "字典更新[JPNew,JPOld,EXDOld]",
+  4: "整合他人版本[EXD,EXDOth]",
+  5: "調整玩家姓名顯示模式[EXD,JPNew]",
+  6: "列出版本細微差異[EXD,JPOld,EXDOld]",
+  7: "產生各版本中文化檔案[ENNew,FFXIV-TWN]",
 };
 // 檔案數量
 const fileLength = 6275;
@@ -98,28 +97,19 @@ const getArrData = (path) => fs.readFileSync(path, "utf8").split("\n");
         readFiles("JPNew").forEach((file) => old2new(file));
         break;
       case "3":
-        console.log(dic["空ラベル"]);
-        // delete dic["空ラベル"];
-        // fs.writeFileSync("./dict.json", JSON.stringify(dic));
-        break;
-      case "4":
         readFiles("JPNew").forEach((file) => updateDict(file));
         fs.writeFileSync("./dict.json", JSON.stringify(dic));
         break;
-      case "5":
-        readFiles("JPNew").forEach((file) => updateDict(file, false));
-        fs.writeFileSync("./dict.json", JSON.stringify(dic));
-        break;
-      case "6":
+      case "4":
         readFiles("EXD").forEach((file) => integrate(file));
         break;
-      case "7":
+      case "5":
         readFiles("EXD").forEach((file) => namesType(file));
         break;
-      case "8":
+      case "6":
         readFiles("EXD").forEach((file) => charCompare(file));
         break;
-      case "9":
+      case "7":
         // readFiles("../FFXIV-TWN/EXDEA").forEach((file) => generatorJAEXD(file));
         readFiles("ENNew").forEach((file) => generatorENEXD(file));
         break;
@@ -242,7 +232,8 @@ const cht2jp = (EXD, ENArr) => {
   const JPNew = EXD.replace("EXD", "JPNew");
   const JNArr = fs.existsSync(JPNew) ? getArrData(JPNew) : [];
   ENArr.forEach((ENLine, idx) => {
-    const JNStr = JNArr[idx].split('","');
+    const JNStr = JNArr[idx]?.split('","');
+    if (!JNStr) return;
     ENLine.split('","').forEach((str, y) => {
       if (regKana.test(str) && str !== JNStr[y])
         ENArr[idx] = ENArr[idx].replace(str, JNStr[y]);
@@ -252,7 +243,7 @@ const cht2jp = (EXD, ENArr) => {
 };
 
 // 2: "版本更新[JPNew,JPOld,EXDOld]"
-const old2new = (JPNew, saveDict, strict) => {
+const old2new = (JPNew) => {
   const EXDNew = JPNew.replace("JPNew", "EXD");
   const JPOld = JPNew.replace("JPNew", "JPOld");
   const EXDOld = JPNew.replace("JPNew", "EXDOld");
@@ -266,19 +257,22 @@ const old2new = (JPNew, saveDict, strict) => {
     const idx = JNLine.split('","')[0];
     const JOLine = JOArr?.find((line) => line.indexOf(idx) === 0);
     const EOLine = EOArr?.find((line) => line.indexOf(idx) === 0);
-    const ENStr = [];
     const EOStr = EOLine?.split('","');
-    if (JNLine === JOLine && !regKana.test(EOLine)) ENStr.push(...EOStr);
-    else {
-      const JNStr = JNLine.split('","').map((str) => {
-        const flag = regJPHans.test(str) && dic[str];
-        if (flag && dic[str][JPNew] && !regKana.test(dic[str][JPNew]))
-          return dic[str][JPNew];
-        else if (flag && !regKana.test(dic[str].value)) return dic[str].value;
-        else return str;
-      });
-      ENStr.push(...JNStr);
-    }
+    const ENStr = JNLine.split('","').map((str, i) => {
+      if (JNLine === JOLine && EOStr && !regMark.test(EOStr[i])) {
+        const regStr =
+          regHans.test(str) || regKana.test(str) || regEnglish.test(str);
+        if (regStr && !regMark.test(str) && regHans.test(EOStr[i]))
+          return EOStr[i];
+        if (regKana.test(str) && regEnglish.test(EOStr[i])) return EOStr[i];
+        if (regMark.test(str) && JPNew.includes("companion")) return EOStr[i];
+      }
+      const flag = regJPHans.test(str) && dic[str];
+      if (flag && dic[str][JPNew] && !regKana.test(dic[str][JPNew]))
+        return dic[str][JPNew];
+      else if (flag && !regKana.test(dic[str].value)) return dic[str].value;
+      else return str;
+    });
     ENArr.push(ENStr.join('","'));
     bar.increment();
   });
@@ -287,15 +281,13 @@ const old2new = (JPNew, saveDict, strict) => {
   bar.stop();
 };
 
-// 4: "字典更新（嚴格）[JPNew,JPOld,EXDOld]"
-// 5: "字典更新（寬鬆）[JPNew,JPOld,EXDOld]"
+// 3: "字典更新[JPNew,JPOld,EXDOld]"
 const updateDict = (JPNew, replace = true) => {
   const JPOld = JPNew.replace("JPNew", "JPOld");
   const EXDOld = JPNew.replace("JPNew", "EXDOld");
   const JNArr = getArrData(JPNew);
   const JOArr = fs.existsSync(JPOld) ? getArrData(JPOld) : null;
   const EOArr = fs.existsSync(JPOld) ? getArrData(EXDOld) : null;
-  if (!replace) console.log(fmtPath(JPNew));
   const log = (k, v) => console.log(`\n${k} ： ${v}`);
   JNArr.forEach((JNLine) => {
     const JNStr = JNLine.split('","');
@@ -305,8 +297,8 @@ const updateDict = (JPNew, replace = true) => {
     if (JNLine === JOLine && !regKana.test(EOLine)) {
       const EOStr = EOLine?.split('","');
       hans?.forEach((str) => {
-        if (str === '"' || !str || EOStr[idx] === '"' || !EOStr[idx]) return;
         const idx = JNStr.indexOf(str);
+        if (str === '"' || !str || EOStr[idx] === '"' || !EOStr[idx]) return;
         if (!dic[str])
           (dic[str] = {}), (dic[str].value = EOStr[idx]), log(str, EOStr[idx]);
         if (dic[str].value !== EOStr[idx] && (!dic[str][JPNew] || replace))
@@ -331,7 +323,7 @@ const updateDict = (JPNew, replace = true) => {
   });
 };
 
-// 6: "整合他人版本[EXD,EXDOth]"
+// 4: "整合他人版本[EXD,EXDOth]"
 const integrate = (EXD) => {
   const EXDOld = EXD.replace("EXD\\", "EXDOth\\");
   const ENArr = getArrData(EXD);
@@ -359,7 +351,7 @@ const integrate = (EXD) => {
   bar.stop();
 };
 
-// 7: "調整玩家姓名顯示模式[EXD,JPNew]"
+// 5: "調整玩家姓名顯示模式[EXD,JPNew]"
 const namesType = (EXD) => {
   const JPNew = EXD.replace("EXD", "JPNew");
   const ENArr = getArrData(EXD);
@@ -386,7 +378,7 @@ const namesType = (EXD) => {
   bar.stop();
 };
 
-// 8: "列出版本細微差異[EXD,JPOld,EXDOld]"
+// 6: "列出版本細微差異[EXD,JPOld,EXDOld]"
 const charCompare = (EXD) => {
   const JPOld = EXD.replace("EXD", "JPOld");
   const EXDOld = EXD.replace("EXD", "EXDOld");
@@ -426,7 +418,7 @@ const charCompare = (EXD) => {
   });
 };
 
-// 9: "產生各版本中文化檔案[ENNew,FFXIV-TWN]"
+// 7: "產生各版本中文化檔案[ENNew,FFXIV-TWN]"
 const generatorJAEXD = (path) => {
   const JAEXDOG = path.replace("..\\FFXIV-TWN\\EXDEA", "JAEXDOG");
   const EXD = fs.readFileSync(path, "utf8");
