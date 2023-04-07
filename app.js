@@ -266,6 +266,11 @@ const old2new = (JPNew) => {
           return EOStr[i];
         if (regKana.test(str) && regEnglish.test(EOStr[i])) return EOStr[i];
         if (regMark.test(str) && JPNew.includes("companion")) return EOStr[i];
+        if (
+          (/^[♪♥ÄÉ]+$/.test(str) || str === '"…………"') &&
+          regHans.test(EOStr[i])
+        )
+          return EOStr[i]; // 取代寵物或坐騎說明
       }
       const flag = regJPHans.test(str) && dic[str];
       if (flag && dic[str][JPNew] && !regKana.test(dic[str][JPNew]))
