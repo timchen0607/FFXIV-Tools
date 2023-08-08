@@ -30,7 +30,7 @@ const options = {
   7: "產生各版本中文化檔案[ENNew,FFXIV-TWN]",
 };
 // 檔案數量
-const fileLength = 6275;
+const fileLength = 6365;
 // 對齊填充寬度
 const pad = 60;
 // 差異字數長度
@@ -51,13 +51,7 @@ const pgs = (str) => [
 ];
 // 排除特定字元
 const excludeChar = (str) => {
-  return (
-    str !== "True" &&
-    str !== 'True"' &&
-    str !== "False" &&
-    str !== 'False"' &&
-    str.length > 2
-  );
+  return str !== "True" && str !== 'True"' && str !== "False" && str !== 'False"' && str.length > 2;
 };
 const mkdir = (path) => {
   const folder = path.split("\\");
@@ -87,7 +81,7 @@ const getArrData = (path) => fs.readFileSync(path, "utf8").split("\n");
       case "1":
         const bar = new progress.SingleBar(
           { format: format("轉換進度："), barsize: 20 },
-          progress.Presets.shades_classic
+          progress.Presets.shades_classic,
         );
         bar.start(fileLength, 0);
         readFiles("EXD").forEach((file) => chs2cht(file, bar));
@@ -141,7 +135,7 @@ const readFiles = (dir) => {
   };
   const bar = new progress.SingleBar(
     { format: format("讀取所有檔案："), barsize: 20 },
-    progress.Presets.shades_classic
+    progress.Presets.shades_classic,
   );
   bar.start(fileLength, 0);
   readPath("./" + dir);
@@ -154,20 +148,16 @@ const hex2txt = (file) => {
   let convert = false;
   const content = fs
     .readFileSync(file, "utf8")
-    .replace(
-      "<hex:020921E802FF01FF03C2A2FF03C2AAFF03C2A7FF03C2BEFF03C2BDFF03C2BCFF03C2B603>",
-      "<hex:02091FE802FF01FF0263FF0261FF0273FF036361FF036373FF036173FF0463617303>"
-    )
-    .replace(
-      "https://na.finalfantasyxiv.com/lodestone/playguide/?utm_source=game&utm_medium=main_menu&utm_campaign=playguide",
-      "https://forms.gle/ipnKKou4FKV1hJ1e8"
-    )
-    .replace(
-      "https://jp.finalfantasyxiv.com/lodestone/playguide/?utm_source=game&utm_medium=main_menu&utm_campaign=playguide",
-      "https://forms.gle/ipnKKou4FKV1hJ1e8"
-    )
     .replace(/"\r\n"|"\n"/g, '"QA荒987唐DC"')
-    .replace(/\r\n|\n/g, "")
+    .replace(/\r|\n/g, "")
+    .replace(/\r|\n/g, "")
+    .replace(/\r|\n/g, "")
+    .replace(/\r|\n/g, "")
+    .replace(/\r|\n/g, "")
+    .replace(/\r|\n/g, "")
+    .replace(/\r|\n/g, "")
+    .replace(/\r|\n/g, "")
+    .replace(/\r|\n/g, "")
     .replace(/"QA荒987唐DC"/g, '"\n"')
     .split("\n");
   const bar = new progress.SingleBar(...pgs(file));
@@ -182,9 +172,7 @@ const hex2txt = (file) => {
         for (let i = 0; i <= hexStr.length - 6; i += 2) {
           const hex = hexStr.slice(i, i + 6);
           try {
-            const str = decodeURIComponent(
-              hex.replace(/\s+/g, "").replace(/[0-9A-F]{2}/g, "%$&")
-            );
+            const str = decodeURIComponent(hex.replace(/\s+/g, "").replace(/[0-9A-F]{2}/g, "%$&"));
             if (!regAllHans.test(str)) continue;
             newHex = newHex.replace(hex, `>${str}<hex:`);
           } catch {
@@ -221,8 +209,7 @@ const chs2cht = (file, bar) => {
   lib.default.forEach((item) => (text = OpenCC.CustomConverter(item)(text)));
   let fName = file.split("\\");
   fName = fName[fName.length - 1].replace(".exd.csv", "");
-  if (lib[fName])
-    lib[fName].forEach((item) => (text = OpenCC.CustomConverter(item)(text)));
+  if (lib[fName]) lib[fName].forEach((item) => (text = OpenCC.CustomConverter(item)(text)));
   text = cht2jp(file, text.split("\n"));
   fs.writeFileSync(file, text);
   bar.increment();
@@ -235,8 +222,7 @@ const cht2jp = (EXD, ENArr) => {
     const JNStr = JNArr[idx]?.split('","');
     if (!JNStr) return;
     ENLine.split('","').forEach((str, y) => {
-      if (regKana.test(str) && str !== JNStr[y])
-        ENArr[idx] = ENArr[idx].replace(str, JNStr[y]);
+      if (regKana.test(str) && str !== JNStr[y]) ENArr[idx] = ENArr[idx].replace(str, JNStr[y]);
     });
   });
   return ENArr.join("\n");
@@ -245,44 +231,82 @@ const cht2jp = (EXD, ENArr) => {
 // 2: "版本更新[JPNew,JPOld,EXDOld]"
 const old2new = (JPNew) => {
   const EXDNew = JPNew.replace("JPNew", "EXD");
+  const EXDEANew = JPNew.replace("JPNew", "EXDEA");
   const JPOld = JPNew.replace("JPNew", "JPOld");
   const EXDOld = JPNew.replace("JPNew", "EXDOld");
   const ENArr = [];
+  const ENEAArr = [];
   const JOArr = fs.existsSync(JPOld) ? getArrData(JPOld) : null;
   const EOArr = fs.existsSync(JPOld) ? getArrData(EXDOld) : null;
 
   const bar = new progress.SingleBar(...pgs(EXDNew));
   bar.start(getArrData(JPNew).length, 0);
-  getArrData(JPNew).forEach((JNLine) => {
+  getArrData(JPNew).forEach((JNLine, index) => {
     const idx = JNLine.split('","')[0];
-    const JOLine = JOArr?.find((line) => line.indexOf(idx) === 0);
-    const EOLine = EOArr?.find((line) => line.indexOf(idx) === 0);
+    let JOLine = JOArr?.find((line) => line.indexOf(idx) === 0);
+    let EOLine = EOArr?.find((line) => line.indexOf(idx) === 0);
+    // 刪除最後一個字元
+    JNLine = JNLine?.slice(0, JNLine.length - 1);
+    JOLine = JOLine?.slice(0, JOLine.length - 1);
+    EOLine = EOLine?.slice(0, EOLine.length - 1);
+    const JAStr = JNLine.split('","');
+    const JOStr = JOLine?.split('","');
     const EOStr = EOLine?.split('","');
-    const ENStr = JNLine.split('","').map((str, i) => {
+    const oldStr = new Array(JAStr.length);
+    const ENStr = JAStr.map((str, i) => {
       if (JNLine === JOLine && EOStr && !regMark.test(EOStr[i])) {
-        const regStr =
-          regHans.test(str) || regKana.test(str) || regEnglish.test(str);
-        if (regStr && !regMark.test(str) && regHans.test(EOStr[i]))
-          return EOStr[i];
+        const regStr = regHans.test(str) || regKana.test(str) || regEnglish.test(str);
+        if (regStr && !regMark.test(str) && regHans.test(EOStr[i])) return EOStr[i];
         if (regKana.test(str) && regEnglish.test(EOStr[i])) return EOStr[i];
         if (regMark.test(str) && JPNew.includes("companion")) return EOStr[i];
-        if (
-          (/^[♪♥ÄÉ]+$/.test(str) || str === '"…………"') &&
-          regHans.test(EOStr[i])
-        )
-          return EOStr[i]; // 取代寵物或坐騎說明
       }
+      if (
+        (/^[♪♥ÄÉ◎☆]+/.test(str) || regMark.test(str)) &&
+        EOStr &&
+        EOStr[i] &&
+        regHans.test(EOStr[i]) &&
+        !regMark.test(EOStr[i])
+      )
+        return EOStr[i]; // 取代寵物或坐騎說明
+      if (
+        JOStr &&
+        JOStr[i] === JAStr[i] &&
+        EOStr &&
+        EOStr[i] &&
+        regHans.test(EOStr[i]) &&
+        !regMark.test(EOStr[i])
+      )
+        return EOStr[i];
       const flag = regJPHans.test(str) && dic[str];
-      if (flag && dic[str][JPNew] && !regKana.test(dic[str][JPNew]))
-        return dic[str][JPNew];
+      if (flag && dic[str][JPNew] && !regKana.test(dic[str][JPNew])) return dic[str][JPNew];
       else if (flag && !regKana.test(dic[str].value)) return dic[str].value;
-      else return str;
+      else {
+        if (
+          EOStr &&
+          regHans.test(EOStr[i]) &&
+          !regMark.test(EOStr[i]) &&
+          !/^[0-9]+$/.test(EOStr[i]) &&
+          !/^[0-9]+$/.test(str)
+        )
+          oldStr[i] = EOStr[i];
+        if (EXDNew.includes("enpcresident") && EOStr && regHans.test(EOStr[i]))
+          oldStr[i] = EOStr[i];
+        return str;
+      }
     });
-    ENArr.push(ENStr.join('","'));
+    if (ENStr.length > 1) {
+      const ENEAStr = [...ENStr];
+      ENArr.push(ENStr.join('","') + '"');
+      oldStr.forEach((str, i) => {
+        if (str && ENStr[i]) ENEAStr[i] = str;
+      });
+      ENEAArr.push(ENEAStr.join('","') + '"');
+    }
     bar.increment();
   });
-  mkdir(EXDNew);
+  mkdir(EXDNew), mkdir(EXDEANew);
   fs.writeFileSync(EXDNew, ENArr.join("\n"));
+  fs.writeFileSync(EXDEANew, ENEAArr.join("\n"));
   bar.stop();
 };
 
@@ -295,17 +319,19 @@ const updateDict = (JPNew, replace = true) => {
   const EOArr = fs.existsSync(JPOld) ? getArrData(EXDOld) : null;
   const log = (k, v) => console.log(`\n${k} ： ${v}`);
   JNArr.forEach((JNLine) => {
+    JNLine = JNLine?.slice(0, JNLine.length - 1);
     const JNStr = JNLine.split('","');
-    const JOLine = JOArr?.find((line) => line.indexOf(JNStr[0]) === 0);
-    const EOLine = EOArr?.find((line) => line.indexOf(JNStr[0]) === 0);
+    let JOLine = JOArr?.find((line) => line.indexOf(JNStr[0]) === 0);
+    let EOLine = EOArr?.find((line) => line.indexOf(JNStr[0]) === 0);
+    JOLine = JOLine?.slice(0, JOLine.length - 1);
+    EOLine = EOLine?.slice(0, EOLine.length - 1);
     const hans = JNStr.filter((str) => regJPHans.test(str) && !dic[str]);
     if (JNLine === JOLine && !regKana.test(EOLine)) {
       const EOStr = EOLine?.split('","');
       hans?.forEach((str) => {
         const idx = JNStr.indexOf(str);
-        if (str === '"' || !str || EOStr[idx] === '"' || !EOStr[idx]) return;
-        if (!dic[str])
-          (dic[str] = {}), (dic[str].value = EOStr[idx]), log(str, EOStr[idx]);
+        if (!str || !EOStr || !EOStr[idx]) return;
+        if (!dic[str]) (dic[str] = {}), (dic[str].value = EOStr[idx]), log(str, EOStr[idx]);
         if (dic[str].value !== EOStr[idx] && (!dic[str][JPNew] || replace))
           (dic[str][JPNew] = EOStr[idx]), log(str, EOStr[idx]);
       });
@@ -317,8 +343,7 @@ const updateDict = (JPNew, replace = true) => {
           hans.splice(num, 1);
           const EOStr = EOArr[x].split('","')[y];
           if (!EOStr || regKana.test(EOStr)) return;
-          if (!dic[str])
-            (dic[str] = {}), (dic[str].value = EOStr), log(str, EOStr);
+          if (!dic[str]) (dic[str] = {}), (dic[str].value = EOStr), log(str, EOStr);
           if (dic[str].value !== EOStr && (!dic[str][JPNew] || replace))
             (dic[str][JPNew] = EOStr), log(str, EOStr);
         });
@@ -366,8 +391,7 @@ const namesType = (EXD) => {
   ENArr.forEach((line, idx) => {
     const full = "<hex:022903EB0203>";
     const name = "<hex:022C0DFF07022903EB0203FF02200203>";
-    if (line.indexOf(full) > 0 && JNArr[idx].indexOf(name) > 0)
-      line = line.replace(full, name);
+    if (line.indexOf(full) > 0 && JNArr[idx].indexOf(name) > 0) line = line.replace(full, name);
     line = line
       .replaceAll(/\s*<hex:022903EB0203>\s*/g, ` ${full} `)
       .replaceAll(/\s*<hex:022C0DFF07022903EB0203FF02200203>\s*/g, ` ${name} `);
@@ -379,7 +403,8 @@ const namesType = (EXD) => {
     });
     (ENArr[idx] = line), bar.increment();
   });
-  fs.writeFileSync(EXD, ENArr.join("\n"));
+  text = cht2jp(EXD, ENArr);
+  fs.writeFileSync(EXD, text);
   bar.stop();
 };
 
@@ -454,7 +479,13 @@ const generatorENEXD = (ENPath) => {
   });
   mkdir(ENEXD);
   // mkdir(ENEXDOG);
-  fs.writeFileSync(ENEXD, ENEXDArr.join("\n"));
+  fs.writeFileSync(
+    ENEXD,
+    ENEXDArr.join("\n").replaceAll(
+      '"6","https://na.finalfantasyxiv.com/lodestone/playguide/?utm_source=game&utm_medium=main_menu&utm_campaign=playguide"',
+      '"6","https://forms.gle/ipnKKou4FKV1hJ1e8"',
+    ),
+  );
   // fs.writeFileSync(
   //   ENEXDOG,
   //   ENEXDArr.join("\n").replaceAll("艾奧傑亞", "艾歐澤亞")
