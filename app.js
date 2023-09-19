@@ -5,10 +5,10 @@ const readline = require("readline");
 const OpenCC = require("opencc-js");
 const lib = require("./library");
 const dic = JSON.parse(fs.readFileSync("./dict.json", "utf8"));
+const tranData = require("./tranData");
 require("colors");
 const Diff = require("diff");
 const progress = require("cli-progress");
-const interface = { input: process.stdin, output: process.stdout };
 const regAllHans =
   /^[\u201C\u201D\u3000-\u303f\u3040-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+$/u;
 const regHans =
@@ -17,6 +17,19 @@ const regEnglish = /^[A-Za-z\s/-<>\.\"]+/;
 const regJPHans = /[一-龠]+|[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
 const regKana = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
 const regMark = /^[…！？。"]+$/;
+
+//#region OpanAI
+
+const OpenAI = require("openai");
+// const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+const openai = new OpenAI({ apiKey: "" });
+
+const promptTemp = [
+  "我希望你擔任日文翻譯者。請參考我提供的單字把句子翻譯成繁體中文，我希望你用符合台灣口語的單字和句型來改善翻譯的內容。",
+  "「jp」翻譯成「tw」、",
+];
+
+//#endregion
 
 // 模組列表
 const options = {
@@ -28,6 +41,8 @@ const options = {
   5: "調整玩家姓名顯示模式[EXD,JPNew]",
   6: "列出版本細微差異[EXD,JPOld,EXDOld]",
   7: "產生各版本中文化檔案[ENNew,FFXIV-TWN]",
+  8: "產生翻譯字典[dict]",
+  9: "ChatGPT API 翻譯[EXD, EXDGPT]",
 };
 // 檔案數量
 const fileLength = 6365;
@@ -65,14 +80,14 @@ const mkdir = (path) => {
 const getArrData = (path) => fs.readFileSync(path, "utf8").split("\n");
 
 // 程式入口處
-(() => {
-  const rl = readline.createInterface(interface);
+(async () => {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   console.log("========================================");
   for (const [idx, opt] of Object.entries(options)) {
     console.log(`${parseInt(idx)}. ${opt}`);
   }
   console.log("========================================");
-  rl.question("要執行哪個模組呢?", (chosen) => {
+  await rl.question("要執行哪個模組呢?", async (chosen) => {
     if (options[chosen]) console.log("開始執行：" + options[chosen]);
     switch (chosen) {
       case "0":
@@ -106,6 +121,16 @@ const getArrData = (path) => fs.readFileSync(path, "utf8").split("\n");
       case "7":
         // readFiles("../FFXIV-TWN/EXDEA").forEach((file) => generatorJAEXD(file));
         readFiles("ENNew").forEach((file) => generatorENEXD(file));
+        break;
+      case "8":
+        generatorWordFile();
+        saveTransData();
+        readFiles("EXD").forEach((file) => generatorPrompt(file));
+        saveTransData();
+        break;
+      case "9":
+        await callGPT();
+        await readFiles("EXD").forEach((file) => gptTranslate(file));
         break;
       default:
         rl.close();
@@ -311,7 +336,7 @@ const old2new = (JPNew) => {
 };
 
 // 3: "字典更新[JPNew,JPOld,EXDOld]"
-const updateDict = (JPNew, replace = true) => {
+const updateDict = (JPNew) => {
   const JPOld = JPNew.replace("JPNew", "JPOld");
   const EXDOld = JPNew.replace("JPNew", "EXDOld");
   const JNArr = getArrData(JPNew);
@@ -332,8 +357,7 @@ const updateDict = (JPNew, replace = true) => {
         const idx = JNStr.indexOf(str);
         if (!str || !EOStr || !EOStr[idx]) return;
         if (!dic[str]) (dic[str] = {}), (dic[str].value = EOStr[idx]), log(str, EOStr[idx]);
-        if (dic[str].value !== EOStr[idx] && (!dic[str][JPNew] || replace))
-          (dic[str][JPNew] = EOStr[idx]), log(str, EOStr[idx]);
+        if (dic[str].value !== EOStr[idx]) (dic[str][JPNew] = EOStr[idx]), log(str, EOStr[idx]);
       });
     } else {
       for (let x = 0; x < JOArr?.length; x++) {
@@ -344,8 +368,7 @@ const updateDict = (JPNew, replace = true) => {
           const EOStr = EOArr[x].split('","')[y];
           if (!EOStr || regKana.test(EOStr)) return;
           if (!dic[str]) (dic[str] = {}), (dic[str].value = EOStr), log(str, EOStr);
-          if (dic[str].value !== EOStr && (!dic[str][JPNew] || replace))
-            (dic[str][JPNew] = EOStr), log(str, EOStr);
+          if (dic[str].value !== EOStr) (dic[str][JPNew] = EOStr), log(str, EOStr);
         });
         if (hans.length === 0) break;
       }
@@ -490,5 +513,115 @@ const generatorENEXD = (ENPath) => {
   //   ENEXDOG,
   //   ENEXDArr.join("\n").replaceAll("艾奧傑亞", "艾歐澤亞")
   // );
+  bar.stop();
+};
+
+// 8: "產生翻譯字典[dict]"
+const saveTransData = () => {
+  const result = [
+    "exports.jpWords =" + JSON.stringify(tranData?.jpWords || []) + ";",
+    "exports.twWords =" + JSON.stringify(tranData?.twWords || []) + ";",
+    "exports.messages =" + JSON.stringify(tranData?.messages || {}) + ";",
+    "exports.response =" + JSON.stringify(tranData?.response || {}) + ";",
+  ];
+  fs.writeFileSync("./tranData.js", result.join("\n"));
+};
+const generatorWordFile = () => {
+  const jpWords = [];
+  const twWords = [];
+  const keys = Object.keys(dic);
+  keys.forEach((key) => {
+    if (key.length < 2 || dic[key].value.length < 2) return;
+    if (key.length > 10 || dic[key].value.length > 10) return;
+    if (key === dic[key].value || regEnglish.test(dic[key].value)) return;
+    jpWords.push(key);
+    twWords.push(dic[key].value);
+  });
+  tranData.jpWords = jpWords;
+  tranData.twWords = twWords;
+};
+const generatorPrompt = (EXD) => {
+  // const fileList = ["quest", "custom", "cut_scene"];
+  const fileList = ["quest"];
+  if (!fileList.some((file) => EXD.includes(file))) return;
+  const EXDArr = getArrData(EXD);
+  EXDArr.forEach((line) => {
+    line = line.slice(1, line.length - 1);
+    line.split('","').forEach((str) => {
+      if (!regKana.test(str)) return;
+      const newStr = str.replace(/<hex:02100103>/g, "");
+      if (newStr.includes("<hex:")) return;
+      // 篩選出有在 newStr 裡面的 dic key
+      let wordList = tranData.jpWords.filter((word) => newStr.includes(word));
+      wordList.sort((a, b) => b.length - a.length);
+      // 篩選出該key 被其他key包含的情況
+      wordList = wordList.filter((word) => !wordList.some((w) => w !== word && w.includes(word)));
+      const tranList = wordList.map((word) =>
+        promptTemp[1].replace("jp", word).replace("tw", dic[word].value),
+      );
+      if (tranList.length > 0) tranList.unshift("單字翻譯如下：");
+      const prompt = [promptTemp[0], ...tranList].join("");
+      tranData.messages[newStr] = [];
+      tranData.messages[newStr].push({ role: "system", content: prompt });
+      tranData.messages[newStr].push({ role: "user", content: newStr });
+      console.log("system：", prompt);
+      console.log("user：", newStr);
+      console.log("========================================");
+    });
+  });
+};
+
+// 9: "ChatGPT API 翻譯[EXD, EXDGPT]"
+delay = (time) => new Promise((res) => setTimeout(res, time));
+const callGPT = async () => {
+  const object = {
+    model: "gpt-4-0613",
+    messages: null,
+    temperature: 0,
+    max_tokens: 256,
+    top_p: 1,
+    frequency_penalty: 0,
+    presence_penalty: 0,
+  };
+
+  for (const [key, value] of Object.entries(tranData.messages)) {
+    if (key.length > 30) object.model = "gpt-4-0613";
+    else object.model = "gpt-3.5-turbo";
+    object.messages = value;
+    const response = await openai.chat.completions.create(object);
+    tranData.response[key] = response.choices[0].message.content;
+    await console.log("JP：", key);
+    await console.log("TW：", tranData.response[key]);
+    await console.log("========================================");
+    await delete tranData.messages[key];
+    saveTransData();
+    await delay(1000);
+  }
+};
+const gptTranslate = (EXD) => {
+  const EXDGPT = EXD.replace("EXD", "EXDGPT");
+  const EXDArr = getArrData(EXD);
+
+  const bar = new progress.SingleBar(...pgs(EXDGPT));
+  bar.start(getArrData(EXD).length, 0);
+  const GPTArr = EXDArr.map((line) => {
+    line = line.slice(1, line.length - 1);
+    const newLine = line.split('","').map((str) => {
+      const newStr = str.replace(/<hex:02100103>/g, "");
+      if (tranData.response[newStr]) {
+        let response = tranData.response[newStr];
+        // 請在每個句點/驚嘆號/問號後方補上字串<hex:02100103>，除了最後一個句點/驚嘆號/問號
+        response = response.replace(/([。！？])/g, "$1<hex:02100103>");
+        response = response.replace(/<hex:02100103>$/, "");
+        return response;
+      }
+      return str;
+    });
+    bar.increment();
+    if (newLine.length > 0 && newLine[0]) return '"' + newLine.join('","') + '"';
+    else return line;
+  });
+  mkdir(EXDGPT);
+  fs.writeFileSync(EXDGPT, GPTArr.join("\n"));
   bar.stop();
 };
