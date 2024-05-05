@@ -1,2 +1,2 @@
-node app.js
+node tools.js
 cmd /k
