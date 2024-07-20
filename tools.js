@@ -1,4 +1,5 @@
 //#region Imports
+const { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } = require("@google/generative-ai");
 
 // 讀取使用者輸入
 const readline = require("readline");
@@ -17,13 +18,19 @@ const cnDictionary = { ...require("./cn2tw"), ...require("./cn2tw-line"), ...req
 
 // 中日對照字典
 const jpDictionary = JSON.parse(fs.readFileSync("./jp2tw.json", "utf8"));
+const jpKeys = Object.keys(jpDictionary).filter((x) => !x.includes("<:hex"));
+
+// 待翻譯文件
+const promptDictionary = JSON.parse(fs.readFileSync("./prompt.json", "utf8"));
+const promptDictionaryManual = JSON.parse(fs.readFileSync("./prompt-manual.json", "utf8"));
+const promptCSV = fs.readFileSync("./prompt.csv", "utf8").split("\n");
 
 //#endregion
 
 //#region Static
 
 // 檔案數量
-const fileCount = 6567;
+const fileCount = 6866;
 
 // 模組列表
 const options = [
@@ -36,7 +43,8 @@ const options = [
   "列出版本細微差異[EXDOld, JPNew, JPOld]",
   "產生各版本中文化檔案[ENNew, FFXIV-TWN]",
   "產生待翻譯內容",
-  // "ChatGPT API 翻譯",
+  "產生 Gemini API 翻譯",
+  "更新翻譯後內容",
 ];
 
 const regAllHans = /^[\u201C\u201D\u3000-\u303f\u3040-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+$/u;
@@ -109,12 +117,11 @@ const readLines = (file) => {
 };
 
 // 將過度轉換中文轉回日文
-const cht2jp = (file, ENArr) => {
-  file.splice(0, 1, "JPNew");
+const cht2jp = (file, ENArr, key = "JPNew") => {
+  file.splice(0, 1, key);
   const JNArr = checkFolder(file.join("\\")) ? readLines(file.join("\\")) : [];
   ENArr.forEach((ENLine, idx) => {
     const JNStr = JNArr[idx]?.split('","');
-    if (!JNStr) return;
     ENLine.split('","').forEach((str, y) => {
       if (regKana.test(str) && str !== JNStr[y]) ENArr[idx] = ENArr[idx].replace(str, JNStr[y]);
     });
@@ -178,6 +185,18 @@ const lobby = async () => {
     case 7:
       readFilesPath("ENNew").forEach((file) => generatorENFile(file));
       break;
+    case 8:
+      readFilesPath("..\\FFXIV-TWN\\EXDAI\\").forEach((file) => generatorPrompt(file));
+      break;
+    case 9:
+      while (folder !== "Y") {
+        folder = await question("確定要執行嗎（y/N）：");
+      }
+      await callGeminiAPI();
+      break;
+    case 10:
+      updateTranslate();
+      break;
   }
   console.log(`[${options[module]}] 已完成！`);
   lobby();
@@ -239,7 +258,7 @@ const convertCHT = (file, bar) => {
   let fName = file.split("\\");
   fName = fName[fName.length - 1].replace(".exd.csv", "");
   if (cnDictionary[fName]) cnDictionary[fName].forEach((item) => (content = OpenCC.CustomConverter(item)(content)));
-  content = cht2jp(file.split("\\"), content.split("\n"));
+  content = cht2jp(file.split("\\"), content.split("\n"), "JPOld");
   fs.writeFileSync(file, content.filter((x) => !!x).join("\n"));
   bar.increment();
 };
@@ -269,7 +288,7 @@ const old2new = (JPNew) => {
     const EOStr = EOLine?.split('","');
     const oldStr = new Array(JAStr.length);
     const ENStr = JAStr.map((str, i) => {
-      if (JNLine === JOLine && EOStr && !regMark.test(EOStr[i]) && !/^(0|0"|")$/.test(EOStr[i])) {
+      if (JNLine === JOLine && EOStr && !regMark.test(EOStr[i]) && !/^(0|0"|")$/.test(EOStr[i]) && regJPHans.test(JNLine)) {
         const regStr = regHans.test(str) || regKana.test(str) || regEnglish.test(str);
         if (regStr && !regMark.test(str) && regHans.test(EOStr[i])) return EOStr[i];
         if (regKana.test(str) && regEnglish.test(EOStr[i])) return EOStr[i];
@@ -277,9 +296,11 @@ const old2new = (JPNew) => {
       }
       if ((/^[♪♥ÄÉ◎☆]+/.test(str) || regMark.test(str)) && EOStr && EOStr[i] && regHans.test(EOStr[i]) && !regMark.test(EOStr[i]))
         return EOStr[i]; // 取代寵物或坐騎說明
-      if (JOStr && JOStr[i] === JAStr[i] && EOStr && EOStr[i] && regHans.test(EOStr[i]) && !regMark.test(EOStr[i])) return EOStr[i];
-      const flag = regJPHans.test(str) && jpDictionary[str];
-      if (flag && jpDictionary[str][JPNew] && !regKana.test(jpDictionary[str][JPNew])) return jpDictionary[str][JPNew];
+      if (JOStr && JAStr[i] && JOStr[i] === JAStr[i] && EOStr && EOStr[i] && regHans.test(EOStr[i]) && !regMark.test(EOStr[i]))
+        return EOStr[i];
+      const flag = regJPHans.test(str) && !!jpDictionary[str];
+      const value = jpDictionary?.[str]?.[JPNew] || jpDictionary?.[str]?.[JPNew.replaceAll("\\", "\\\\")];
+      if (flag && value && !regKana.test(value)) return value;
       else if (flag && !regKana.test(jpDictionary[str].value)) return jpDictionary[str].value;
       else {
         if (EOStr && regHans.test(EOStr[i]) && !regMark.test(EOStr[i]) && !/^[0-9]+$/.test(EOStr[i]) && !/^[0-9]+$/.test(str))
@@ -292,7 +313,7 @@ const old2new = (JPNew) => {
       const ENEAStr = [...ENStr];
       ENArr.push(ENStr.join('","') + '"');
       oldStr.forEach((str, i) => {
-        if (str && ENStr[i]) ENEAStr[i] = str;
+        if (str && ENStr[i]?.length) ENEAStr[i] = str;
       });
       ENEAArr.push(ENEAStr.join('","') + '"');
     }
@@ -318,27 +339,29 @@ const updateJPDictionary = (file) => {
     let EOLine = EOArr?.find((line) => line.indexOf(JNStr[0]) === 0);
     JOLine = JOLine?.slice(0, JOLine.length - 1);
     EOLine = EOLine?.slice(0, EOLine.length - 1);
-    const hans = JNStr.filter((str) => regJPHans.test(str) && !jpDictionary[str]);
-    if (JNLine === JOLine && !regKana.test(EOLine)) {
-      const EOStr = EOLine?.split('","');
+    const hans = JNStr.filter((str) => regJPHans.test(str) && !jpDictionary?.[str]?.[file]);
+    if (JNLine === JOLine && EOLine && !regKana.test(EOLine)) {
+      const EOStr = EOLine.split('","');
       hans?.forEach((str) => {
         const idx = JNStr.indexOf(str);
-        if (!str || !EOStr || !EOStr[idx]) return;
-        if (!jpDictionary[str] && str.length < 20) (jpDictionary[str] = {}), (jpDictionary[str].value = EOStr[idx]), log(str, EOStr[idx]);
-        if (jpDictionary[str] && jpDictionary[str]?.value !== EOStr[idx] && str.length < 20)
-          (jpDictionary[str][JPNew] = EOStr[idx]), log(str, EOStr[idx]);
+        if (!str || str === "0" || !EOStr || !EOStr[idx] || EOStr[idx] === "0") return;
+        if (!jpDictionary[str] && str.length) (jpDictionary[str] = {}), (jpDictionary[str].value = EOStr[idx]), log(str, EOStr[idx]);
+        if (jpDictionary[str] && jpDictionary[str]?.value !== EOStr[idx] && str.length)
+          (jpDictionary[str][file] = EOStr[idx]), log(str, EOStr[idx]);
       });
     } else {
       for (let x = 0; x < JOArr?.length; x++) {
         hans?.forEach((str, num) => {
-          const y = JOArr[x].split('","').indexOf(str);
+          const y = JOArr[x]
+            .slice(0, JOArr[x].length - 1)
+            .split('","')
+            .indexOf(str);
           if (y <= 0) return;
           hans.splice(num, 1);
-          const EOStr = EOArr[x].split('","')[y];
-          if (!EOStr || regKana.test(EOStr)) return;
-          if (!jpDictionary[str] && str.length < 20) (jpDictionary[str] = {}), (jpDictionary[str].value = EOStr), log(str, EOStr);
-          if (jpDictionary[str] && jpDictionary[str]?.value !== EOStr && str.length < 20)
-            (jpDictionary[str][JPNew] = EOStr), log(str, EOStr);
+          const EOStr = EOArr[x].slice(0, EOArr[x].length - 1).split('","')[y];
+          if (!EOStr || EOStr === "0" || regKana.test(EOStr)) return;
+          if (!jpDictionary[str] && str.length) (jpDictionary[str] = {}), (jpDictionary[str].value = EOStr), log(str, EOStr);
+          if (jpDictionary[str] && jpDictionary[str]?.value !== EOStr && str.length) (jpDictionary[str][file] = EOStr), log(str, EOStr);
         });
         if (hans.length === 0) break;
       }
@@ -449,7 +472,7 @@ const generatorENFile = (file) => {
   EPArr.forEach((line, idx) => {
     const EXDENStr = [];
     line.split('","').forEach((str, x) => {
-      strEXD = ENArr[idx].split('","')[x];
+      strEXD = ENArr[idx]?.split('","')[x];
       if (regHans.test(strEXD) && !regKana.test(strEXD)) EXDENStr.push(strEXD);
       else EXDENStr.push(str);
     });
@@ -465,6 +488,105 @@ const generatorENFile = (file) => {
     )
   );
   bar.stop();
+};
+
+const generatorPrompt = (file) => {
+  const fileList = ["quest", "custom", "cut_scene", "defaulttalk"];
+  if (!fileList.some((f) => file.includes(f))) return;
+  readLines(file).forEach((line) => {
+    line = line.slice(1, line.length - 1);
+    line.split('","').forEach((source) => {
+      if (!regKana.test(source) || source.includes("翻訳不要") || source.includes("[AI]")) return;
+      const input = source.replace(/<hex:02100103>/g, "");
+      let jpWords = jpKeys.filter((w) => input.includes(w) && w.length > 1);
+      jpWords.sort((a, b) => b.length - a.length);
+      jpWords = jpWords.filter((word) => jpWords.some((w) => word !== w && word.includes(w)));
+      jpWords = jpWords.filter((w) => regHans.test(jpDictionary[w].value) && w !== jpDictionary[w].value);
+      keys = jpWords.map((w) => `[${w}=${jpDictionary[w].value}]`);
+
+      const prompt = { file, source, input, keys, output: null };
+      if (input.replaceAll("<hex:022C0DFF07022903EB0203FF02200203>", "").replaceAll("<hex:022903EB0203>", "").includes("<hex:"))
+        promptDictionaryManual.push(prompt);
+      else promptDictionary.push(prompt);
+      console.log("Input：", prompt.input);
+      console.log("Keys：", prompt.keys);
+      console.log("========================================");
+    });
+  });
+  fs.writeFileSync("./prompt.json", JSON.stringify(promptDictionary));
+  fs.writeFileSync("./prompt-manual.json", JSON.stringify(promptDictionaryManual));
+};
+
+const callGeminiAPI = async () => {
+  const apiKey = process.env.GEMINI_API_KEY;
+  const genAI = new GoogleGenerativeAI(apiKey);
+  const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+  const generationConfig = { temperature: 1, topP: 0.95, topK: 64, maxOutputTokens: 8192, responseMimeType: "text/plain" };
+  const safetySettings = [
+    { category: HarmCategory.HARM_CATEGORY_HARASSMENT, threshold: HarmBlockThreshold.BLOCK_NONE },
+    { category: HarmCategory.HARM_CATEGORY_HATE_SPEECH, threshold: HarmBlockThreshold.BLOCK_NONE },
+    { category: HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT, threshold: HarmBlockThreshold.BLOCK_NONE },
+    { category: HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT, threshold: HarmBlockThreshold.BLOCK_NONE },
+  ];
+  const text =
+    "我希望你擔任資深日文譯者，參考我給你的翻譯建議將我提供的句子翻譯成繁體中文，且翻譯的內容需偏向臺灣用語但不要太口語化或夾雜簡體中文，也請不要增加多餘的文字或說明。此外，Input中如遇到hex:02*相關字串請不要加以修改，當成人名即可。\n我會提供的範例如下：Input：ウルダハの街で出会った物書きの青年「ナナンジ」。Keys：[ナナンジ=娜娜吉]";
+  const history = [{ role: "user", parts: [{ text }] }];
+
+  let chatSession;
+  for (let [index, prompt] of promptDictionary.entries()) {
+    if (index % 10 === 0) chatSession = model.startChat({ generationConfig, safetySettings, history });
+    if (prompt?.output) return;
+    const result = await chatSession.sendMessage(`Input：${prompt.input}Keys：${JSON.stringify(prompt.keys)}`);
+    promptDictionary[index].output = result.response.text().replaceAll("\n", "");
+    console.log("Input：", promptDictionary[index].input);
+    console.log("Output：", promptDictionary[index].output);
+    console.log("========================================");
+    await fs.writeFileSync("./prompt.json", JSON.stringify(promptDictionary));
+    await setTimeout(() => console.log(""), 1000);
+  }
+};
+
+const updateTranslate = () => {
+  const newPromptDictionary = promptDictionary
+    .map((prompt) => {
+      if (!readLines(prompt.file).join("\n").includes(prompt.source)) return null;
+      if (!prompt?.output) return prompt;
+      if (prompt.output.includes("<hex:02100103>") && prompt.output.split("<hex:02100103>").length > 3) return prompt;
+      if (prompt.output.includes("<hex:02100103>")) {
+        const file = readLines(prompt.file).join("\n").replaceAll(`"${prompt.source}"`, `"${prompt.output}"`);
+        fs.writeFileSync(prompt.file, file);
+        promptCSV.push(`${prompt.source},${prompt.output},`);
+        return null;
+      }
+      let output = [prompt.output.replaceAll(" ", "")];
+
+      while (
+        output.some(
+          (o) =>
+            o.replaceAll("<hex:022C0DFF07022903EB0203FF02200203>", "").replaceAll("<hex:022903EB0203>", "").length > 30 &&
+            o.split("").filter((x) => /^[，！？。]$/.test(x)).length > 1
+        )
+      ) {
+        output = output
+          .map((o) => {
+            if (o.replaceAll("<hex:022C0DFF07022903EB0203FF02200203>", "").replaceAll("<hex:022903EB0203>", "").length <= 30) return o;
+            const strArr = o.split("");
+            let mark = strArr.map((x, i) => (/^[，！？。]$/.test(x) ? i : 0)).filter((x) => x > 0);
+            const index = mark.length % 2 === 0 ? mark[mark.length / 2 - 1] : mark[(mark.length - 1) / 2];
+            return [strArr.slice(0, index + 1).join(""), strArr.slice(index + 1).join("")];
+          })
+          .flat();
+      }
+      prompt.output = output.join("<hex:02100103>") + "[AI]";
+      if (output.length > 3) return prompt;
+      const file = readLines(prompt.file).join("\n").replaceAll(`"${prompt.source}"`, `"${prompt.output}"`);
+      fs.writeFileSync(prompt.file, file);
+      promptCSV.push(`${prompt.source},${prompt.output},`);
+      return null;
+    })
+    .filter((x) => !!x);
+  fs.writeFileSync("./prompt.json", JSON.stringify(newPromptDictionary));
+  fs.writeFileSync("./prompt.csv", promptCSV.join("\n"));
 };
 
 //#endregion
