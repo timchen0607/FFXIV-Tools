@@ -1,2 +1,2 @@
-node --env-file=.env tools.js
+node tools.js
 cmd /k
