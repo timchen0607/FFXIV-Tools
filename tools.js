@@ -13,9 +13,6 @@ const progress = require("cli-progress");
 const OpenCC = require("opencc-js");
 const cnDictionary = { ...require("./cn2tw"), ...require("./cn2tw-line"), ...require("./cn2tw-file") };
 
-// 中日對照字典
-const jpDictionary = JSON.parse(fs.readFileSync("./jp2tw.json", "utf8"));
-
 //#endregion
 
 //#region Static
@@ -30,8 +27,6 @@ const options = [
   "版本更新[EXDOld, JPNew, JPOld]",
   "整合他人版本[EXD, EXDOth](智慧對照)",
   "調整玩家姓名顯示模式[EXD, JPNew, JPOld]",
-  "字典更新[EXDOld, JPNew, JPOld]",
-  // "列出版本細微差異[EXDOld, JPNew, JPOld]",
   "產生各版本中文化檔案[ENNew, FFXIV-TWN]",
 ];
 
@@ -170,10 +165,6 @@ const lobby = async () => {
       readFilesPath("EXD").forEach((file) => changeNamesType(file));
       break;
     case 5:
-      readFilesPath("JPNew").forEach((file) => updateJPDictionary(file));
-      fs.writeFileSync("./jp2tw.json", JSON.stringify(jpDictionary));
-      break;
-    case 6:
       readFilesPath("ENNew").forEach((file) => generatorENFile(file));
       break;
   }
@@ -284,16 +275,11 @@ const old2new = (JPNew) => {
         return EOStr[i]; // 取代寵物或坐騎說明
       if (JOStr && JAStr[i] && JOStr[i] === JAStr[i] && EOStr && EOStr[i] && regHans.test(EOStr[i]) && !regMark.test(EOStr[i]))
         return EOStr[i];
-      const flag = regJPHans.test(str) && !!jpDictionary[str];
-      const value = jpDictionary?.[str]?.[JPNew] || jpDictionary?.[str]?.[JPNew.replaceAll("\\", "\\\\")];
-      if (flag && value && !regKana.test(value)) return value;
-      else if (flag && !regKana.test(jpDictionary[str].value)) return jpDictionary[str].value;
-      else {
-        if (EOStr && regHans.test(EOStr[i]) && !regMark.test(EOStr[i]) && !/^[0-9]+$/.test(EOStr[i]) && !/^[0-9]+$/.test(str))
-          oldStr[i] = EOStr[i];
-        if (EXDNew.includes("enpcresident") && EOStr && regHans.test(EOStr[i])) oldStr[i] = EOStr[i];
-        return str;
-      }
+
+      if (EOStr && regHans.test(EOStr[i]) && !regMark.test(EOStr[i]) && !/^[0-9]+$/.test(EOStr[i]) && !/^[0-9]+$/.test(str))
+        oldStr[i] = EOStr[i];
+      if (EXDNew.includes("enpcresident") && EOStr && regHans.test(EOStr[i])) oldStr[i] = EOStr[i];
+      return str;
     });
     if (ENStr.length > 1) {
       const ENEAStr = [...ENStr];
@@ -309,50 +295,6 @@ const old2new = (JPNew) => {
   fs.writeFileSync(EXDNew, ENArr.join("\n"));
   fs.writeFileSync(EXDEANew, ENEAArr.join("\n"));
   bar.stop();
-};
-
-const updateJPDictionary = (file) => {
-  const JPOld = file.replace("JPNew", "JPOld");
-  const EXDOld = file.replace("JPNew", "EXDOld");
-  const JNArr = readLines(file);
-  const JOArr = fs.existsSync(JPOld) ? readLines(JPOld) : null;
-  const EOArr = fs.existsSync(JPOld) ? readLines(EXDOld) : null;
-  const log = (k, v) => console.log(`\n${k} ： ${v}`);
-  JNArr.forEach((JNLine) => {
-    JNLine = JNLine?.slice(0, JNLine.length - 1);
-    const JNStr = JNLine.split('","');
-    let JOLine = JOArr?.find((line) => line.indexOf(JNStr[0]) === 0);
-    let EOLine = EOArr?.find((line) => line.indexOf(JNStr[0]) === 0);
-    JOLine = JOLine?.slice(0, JOLine.length - 1);
-    EOLine = EOLine?.slice(0, EOLine.length - 1);
-    const hans = JNStr.filter((str) => regJPHans.test(str) && !jpDictionary?.[str]?.[file]);
-    if (JNLine === JOLine && EOLine && !regKana.test(EOLine)) {
-      const EOStr = EOLine.split('","');
-      hans?.forEach((str) => {
-        const idx = JNStr.indexOf(str);
-        if (!str || str === "0" || !EOStr || !EOStr[idx] || EOStr[idx] === "0") return;
-        if (!jpDictionary[str] && str.length) (jpDictionary[str] = {}), (jpDictionary[str].value = EOStr[idx]), log(str, EOStr[idx]);
-        if (jpDictionary[str] && jpDictionary[str]?.value !== EOStr[idx] && str.length)
-          (jpDictionary[str][file] = EOStr[idx]), log(str, EOStr[idx]);
-      });
-    } else {
-      for (let x = 0; x < JOArr?.length; x++) {
-        hans?.forEach((str, num) => {
-          const y = JOArr[x]
-            .slice(0, JOArr[x].length - 1)
-            .split('","')
-            .indexOf(str);
-          if (y <= 0) return;
-          hans.splice(num, 1);
-          const EOStr = EOArr[x].slice(0, EOArr[x].length - 1).split('","')[y];
-          if (!EOStr || EOStr === "0" || regKana.test(EOStr)) return;
-          if (!jpDictionary[str] && str.length) (jpDictionary[str] = {}), (jpDictionary[str].value = EOStr), log(str, EOStr);
-          if (jpDictionary[str] && jpDictionary[str]?.value !== EOStr && str.length) (jpDictionary[str][file] = EOStr), log(str, EOStr);
-        });
-        if (hans.length === 0) break;
-      }
-    }
-  });
 };
 
 const mergeOthers = (file) => {
