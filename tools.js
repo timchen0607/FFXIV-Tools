@@ -21,25 +21,27 @@ const jpDictionary = JSON.parse(fs.readFileSync("./jp2tw.json", "utf8"));
 //#region Static
 
 // 檔案數量
-const fileCount = 7073;
+const fileCount = 7148;
 
 // 模組列表
 const options = [
   "將 Hex 編碼轉換為文字",
   "將簡體中文轉換為正體中文",
   "版本更新[EXDOld, JPNew, JPOld]",
-  "整合他人版本[EXD, EXDOth]",
+  "整合他人版本[EXD, EXDOth](智慧對照)",
   "調整玩家姓名顯示模式[EXD, JPNew, JPOld]",
   "字典更新[EXDOld, JPNew, JPOld]",
-  "列出版本細微差異[EXDOld, JPNew, JPOld]",
+  // "列出版本細微差異[EXDOld, JPNew, JPOld]",
   "產生各版本中文化檔案[ENNew, FFXIV-TWN]",
 ];
 
-const regAllHans = /^[\u201C\u201D\u3000-\u303f\u3040-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+$/u;
-const regHans = /[\u201C\u201D\u2026\u3000-\u303f\u3040-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+/u;
+const regAllHans = /^[\u201C\u201D\u3000-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+$/u;
+const regHans = /[\u201C\u201D\u2026\u3000-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+/u;
 const regEnglish = /^[A-Za-z\s/-<>\.\"]+/;
-const regJPHans = /[一-龠]+|[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
-const regKana = /[ぁ-ゔ]+|[ァ-ヴー]+|[々〆〤]+/u;
+const regJPHans = /[\u3000-\u30F6\u4E00-\u9FFF]+/u;
+const regKana = /[\u3040-\u30F6]+|[々〆〤]+/u;
+const regFullWidth = /[\uFF00–\uFFEF]+/u;
+const regHasMark = /[■＄×△□◎♪♥ÄÉ☆]+/u;
 const regMark = /^[…！？。"]+$/;
 
 //#endregion
@@ -97,6 +99,7 @@ const readFilesPath = (folder) => {
 
 // 讀取檔案內容並按行分割
 const readLines = (file) => {
+  if (!fs.existsSync(file)) return [];
   return fs
     .readFileSync(file, "utf8")
     .replaceAll(/"\r*\n+"/g, `"\n"`) // 整理多種形態的換行符號，統一為 \n
@@ -171,9 +174,6 @@ const lobby = async () => {
       fs.writeFileSync("./jp2tw.json", JSON.stringify(jpDictionary));
       break;
     case 6:
-      readFilesPath("EXD").forEach((file) => listDifferences(file));
-      break;
-    case 7:
       readFilesPath("ENNew").forEach((file) => generatorENFile(file));
       break;
   }
@@ -280,7 +280,7 @@ const old2new = (JPNew) => {
         if (regKana.test(str) && regEnglish.test(EOStr[i])) return EOStr[i];
         if (regMark.test(str) && JPNew.includes("companion")) return EOStr[i];
       }
-      if ((/^[♪♥ÄÉ◎☆]+/.test(str) || regMark.test(str)) && EOStr && EOStr[i] && regHans.test(EOStr[i]) && !regMark.test(EOStr[i]))
+      if ((regHasMark.test(str) || regMark.test(str)) && EOStr && EOStr[i] && regHans.test(EOStr[i]) && !regMark.test(EOStr[i]))
         return EOStr[i]; // 取代寵物或坐騎說明
       if (JOStr && JAStr[i] && JOStr[i] === JAStr[i] && EOStr && EOStr[i] && regHans.test(EOStr[i]) && !regMark.test(EOStr[i]))
         return EOStr[i];
@@ -356,28 +356,99 @@ const updateJPDictionary = (file) => {
 };
 
 const mergeOthers = (file) => {
-  const EXDOld = file.replace("EXD\\", "EXDOth\\");
-  const ENArr = readLines(file);
-  const EOArr = readLines(EXDOld);
-  const bar = new progress.SingleBar(...pgsConfig(file));
-  bar.start(ENArr.length, 0);
-  ENArr.forEach((line, idx) => {
-    line.split('","').forEach((str, x) => {
-      strOld = EOArr[idx]?.split('","')[x];
-      if (
-        regKana.test(str) &&
-        !regKana.test(strOld) &&
-        !/^[…！？。"]+$/.test(strOld) &&
-        !/^(0|0"|")$/.test(strOld) &&
-        strOld !== 0 &&
-        strOld
-      )
-        line = line.replace(str, strOld);
+  const EXDOth = file.replace("EXD\\", "EXDOth\\");
+  const JPNew = file.replace("EXD\\", "JPNew\\");
+
+  if (!fs.existsSync(EXDOth)) return;
+
+  const currentLines = readLines(file);
+  const otherLines = readLines(EXDOth);
+  const jpLines = fs.existsSync(JPNew) ? readLines(JPNew) : [];
+
+  // 效能優化：使用 Map 建立索引
+  const createMap = (lines) => {
+    const map = new Map();
+    lines.forEach((line) => {
+      const id = line.split('","')[0];
+      if (id) map.set(id, line);
     });
-    ENArr[idx] = line;
+    return map;
+  };
+
+  const otherMap = createMap(otherLines);
+  const jpMap = createMap(jpLines);
+
+  const bar = new progress.SingleBar(...pgsConfig(file));
+  bar.start(currentLines.length, 0);
+
+  // 智慧判斷函式：判斷是否為「可翻譯的文字內容」
+  const isTranslatable = (s) => {
+    if (!s || s === "0" || s.toLowerCase() === "true" || s.toLowerCase() === "false") return false;
+    if (/^-?\d+(\.\d+)?$/.test(s)) return false; // 排除數字 (整數, 浮點, 負數)
+    // 必須包含日文假名、漢字、全形符號、特殊圖示或 FFXIV Hex 控制碼
+    return regKana.test(s) || regHans.test(s) || regFullWidth.test(s) || regHasMark.test(s) || s.includes("<hex:");
+  };
+
+  const newLines = currentLines.map((line) => {
+    const id = line.split('","')[0];
+    const otherLine = otherMap.get(id);
+    const jpLine = jpMap.get(id);
+
+    if (otherLine && line.includes('","')) {
+      // 解析儲存格 (去除前後引號後分割)
+      const currentCells = line.slice(1, -1).split('","');
+      const otherCells = otherLine.slice(1, -1).split('","');
+      const jpCells = jpLine ? jpLine.slice(1, -1).split('","') : [];
+
+      let modified = false;
+      const updatedCells = currentCells.map((str, x) => {
+        const strOth = otherCells[x];
+        const strJP = jpCells[x];
+
+        if (strOth === undefined) return str;
+
+        // 如果目前格子不符合文字特徵，直接跳過不處理
+        if (!isTranslatable(str)) return str;
+
+        const isUntouchedJp = strJP !== undefined && str === strJP;
+        const hasKana = regKana.test(str);
+        const isTargetPattern = regFullWidth.test(str) || regHasMark.test(str);
+
+        let shouldReplace = (hasKana || isUntouchedJp || isTargetPattern) && !/^（★.+$/.test(str);
+
+        // 特定檔案例外處理 (如樂譜名稱、寵物名等)
+        const fileNameOverrides = ["orchestrion", "racingchocoboname", "title_0", "enpcresident_1000000", "pvpranktransient_0"];
+        if (fileNameOverrides.some((name) => file.includes(name))) {
+          if (strOth && isTranslatable(strOth)) shouldReplace = true;
+        }
+
+        // 最終確認：欲換進來的內容也必須是有效文字，且不能只是純標點符號
+        if (shouldReplace && isTranslatable(strOth) && !regMark.test(strOth)) {
+          if (str !== strOth) {
+            modified = true;
+            return strOth;
+          }
+        } else if (str === "…………" && strOth?.includes("——")) {
+          modified = true;
+          return strOth;
+        } else if (regMark.test(str) && regKana.test(str) && regHans.test(strOth)) {
+          modified = true;
+          return strOth;
+        }
+        return str;
+      });
+
+      if (modified) {
+        bar.increment();
+        return '"' + updatedCells.join('","') + '"';
+      }
+    }
     bar.increment();
+    return line;
   });
-  fs.writeFileSync(file, ENArr.join("\n"));
+
+  // 移除 BOM 存檔
+  fs.writeFileSync(file, newLines.filter((x) => !!x).join("\n"), "utf8");
   bar.stop();
 };
 
@@ -447,9 +518,9 @@ const listDifferences = (file) => {
 };
 
 const generatorENFile = (file) => {
-  let EXD = file.replace("ENNew\\", `..\\FFXIV-TWN\\EXDEA\\`);
+  let EXD = file.replace("ENNew\\", `..\\FFXIV-TWN\\EXDOG\\`);
   EXD = EXD.replace("_en.exd", "_ja.exd");
-  const ENEXD = file.replace("ENNew\\", `ENEXDEA\\`);
+  const ENEXD = file.replace("ENNew\\", `ENEXD\\`);
   const EPArr = fs.readFileSync(file, "utf8").split("\n");
   const ENArr = fs.readFileSync(EXD, "utf8").split("\n");
   const ENEXDArr = [];
@@ -466,13 +537,7 @@ const generatorENFile = (file) => {
     bar.increment();
   });
   mkdir(ENEXD);
-  fs.writeFileSync(
-    ENEXD,
-    ENEXDArr.join("\n").replaceAll(
-      '"6","https://na.finalfantasyxiv.com/lodestone/playguide/?utm_source=game&utm_medium=main_menu&utm_campaign=playguide"',
-      '"6","https://forms.gle/Gti5cyw7adLxxQfd8"'
-    )
-  );
+  fs.writeFileSync(ENEXD, ENEXDArr.join("\n"));
   bar.stop();
 };
 
