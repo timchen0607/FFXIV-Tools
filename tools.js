@@ -33,10 +33,10 @@ const options = [
 const regAllHans = /^[\u201C\u201D\u3000-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+$/u;
 const regHans = /[\u201C\u201D\u2026\u3000-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+/u;
 const regEnglish = /^[A-Za-z\s/-<>\.\"]+/;
-const regJPHans = /[\u3000-\u30F6\u4E00-\u9FFF]+/u;
-const regKana = /[\u3040-\u30F6]+|[々〆〤]+/u;
-const regFullWidth = /[\uFF00–\uFFEF]+/u;
-const regHasMark = /[■＄×△□◎♪♥ÄÉ☆]+/u;
+const regJPHans = /[\u3000-\u30FF\u4E00-\u9FFF]+/u;
+const regKana = /[\u3040-\u30FF]+|[々〆〤]+/u;
+const regFullWidth = /[\uFF00-\uFFEF]+/u;
+const regHasMark = /[■＄×△□◎♪♥ÄÉ☆▼▽▲△<>«»（）]+/u;
 const regMark = /^[…！？。"]+$/;
 
 //#endregion
@@ -358,11 +358,18 @@ const mergeOthers = (file) => {
 
         let shouldReplace = (hasKana || isUntouchedJp || isTargetPattern) && !/^（★.+$/.test(str);
 
-        // 特定檔案例外處理 (如樂譜名稱、寵物名等)
-        const fileNameOverrides = ["orchestrion", "racingchocoboname", "title_0", "enpcresident_1000000", "pvpranktransient_0"];
+        // 特定檔案例外處理 (如樂譜名稱、NPC名等)
+        const fileNameOverrides = ["orchestrion", "racingchocoboname", "title_0", "enpcresident", "pvpranktransient_0"];
         if (fileNameOverrides.some((name) => file.includes(name))) {
-          if (strOth && isTranslatable(strOth)) shouldReplace = true;
+          // 在這些檔案中，如果目前內容還是日文，則強制標記為可取代
+          if (hasKana || isUntouchedJp) shouldReplace = true;
         }
+
+        // --- 核心保護邏輯：防止降級取代 ---
+        // 如果別人版本 (strOth) 含有假名，而您的版本 (str) 已經是中文且沒有假名，絕對不取代
+        const otherHasKana = regKana.test(strOth);
+        const currentIsChinese = !hasKana && regHans.test(str);
+        if (otherHasKana && currentIsChinese) shouldReplace = false;
 
         // 最終確認：欲換進來的內容也必須是有效文字，且不能只是純標點符號
         if (shouldReplace && isTranslatable(strOth) && !regMark.test(strOth)) {
