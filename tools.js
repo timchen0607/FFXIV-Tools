@@ -159,28 +159,75 @@ const hex2txt = (file) => {
   const sourceLines = readLines(file);
   const bar = new progress.SingleBar(...pgsConfig(file));
   bar.start(sourceLines.length, 0);
+
   const transformHex = (oldHex) => {
-    let newHex = oldHex;
-    for (let i = 0; i <= oldHex.replace(/<hex:|>/g, "").length - 6; i += 2) {
-      try {
-        const hex = oldHex.replace(/<hex:|>/g, "").slice(i, i + 6);
-        const char = decodeURIComponent(hex.replace(/[0-9A-F]{2}/g, "%$&"));
-        if (!regAllHans.test(char)) continue;
-        newHex = newHex.replace(hex, `>${char}<hex:`);
-      } catch {
-        continue;
+    const hexContent = oldHex.replace(/<hex:|>/g, "");
+    const buf = Buffer.from(hexContent, "hex");
+    let result = "";
+    let lastHex = "";
+
+    let i = 0;
+    while (i < buf.length) {
+      let char = null;
+      let bytesToSkip = 0;
+      const b1 = buf[i];
+
+      // 僅處理潛在的多位元 UTF-8 序列 (b1 >= 0x80)
+      if (b1 >= 0x80) {
+        if (b1 >= 0xe0 && b1 < 0xf0 && i + 2 < buf.length) {
+          // 3 bytes (大多數中日文字)
+          if ((buf[i + 1] & 0xc0) === 0x80 && (buf[i + 2] & 0xc0) === 0x80) {
+            const potential = buf.slice(i, i + 3).toString("utf8");
+            if (regHans.test(potential) || regKana.test(potential) || regFullWidth.test(potential)) {
+              char = potential;
+              bytesToSkip = 3;
+            }
+          }
+        } else if (b1 >= 0xc0 && b1 < 0xe0 && i + 1 < buf.length) {
+          // 2 bytes
+          if ((buf[i + 1] & 0xc0) === 0x80) {
+            const potential = buf.slice(i, i + 2).toString("utf8");
+            if (regHans.test(potential) || regKana.test(potential) || regFullWidth.test(potential)) {
+              char = potential;
+              bytesToSkip = 2;
+            }
+          }
+        } else if (b1 >= 0xf0 && b1 < 0xf8 && i + 3 < buf.length) {
+          // 4 bytes
+          if ((buf[i + 1] & 0xc0) === 0x80 && (buf[i + 2] & 0xc0) === 0x80 && (buf[i + 3] & 0xc0) === 0x80) {
+            const potential = buf.slice(i, i + 4).toString("utf8");
+            if (regHans.test(potential) || regKana.test(potential) || regFullWidth.test(potential)) {
+              char = potential;
+              bytesToSkip = 4;
+            }
+          }
+        }
+      }
+
+      if (char) {
+        if (lastHex) {
+          result += `<hex:${lastHex}>`;
+          lastHex = "";
+        }
+        result += char;
+        i += bytesToSkip;
+      } else {
+        lastHex += buf[i].toString(16).toUpperCase().padStart(2, "0");
+        i++;
       }
     }
-    return newHex.replaceAll(/<hex:>/g, "");
+
+    if (lastHex) result += `<hex:${lastHex}>`;
+    return result.replaceAll(/<hex:>/g, "");
   };
+
   const newLines = sourceLines.map((line) => {
-    line = line.replaceAll(/>/g, "03>").replaceAll(//g, "<hex:03>").replaceAll("\uFEFF", "");
-    line.match(/<hex:.*?>/g)?.forEach((oldHex) => {
-      line = line.replaceAll(oldHex, transformHex(oldHex));
-    });
+    line = line.replaceAll(/>\x03/g, "03>").replaceAll(/\x03/g, "<hex:03>").replaceAll("\uFEFF", "");
+    line = line.replaceAll(/<hex:.*?>/g, (match) => transformHex(match));
     bar.increment();
     return line;
   });
+
   newLines.sort((a, b) => {
     const x = parseInt(a.split(",")[0].slice(1, a.split(",")[0].length - 1));
     const y = parseInt(b.split(",")[0].slice(1, b.split(",")[0].length - 1));
