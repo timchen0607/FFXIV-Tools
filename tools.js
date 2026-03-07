@@ -13,24 +13,18 @@ const progress = require("cli-progress");
 const OpenCC = require("opencc-js");
 const cnDictionary = { ...require("./cn2tw"), ...require("./cn2tw-line"), ...require("./cn2tw-file") };
 
-//#endregion
-
 //#region Static
-
-const fileCount = 7148;
 
 const options = [
   "將 Hex 編碼轉換為文字",
   "版本更新 [EXDOld, JPNew, JPOld]",
-  "整合他人版本 [EXD, CNNew]",
+  "整合他人版本 [EXD, JPNew, CNNew, CNOld]",
   "處理簡體文本 [CNNew]",
   "產生英文版檔案 [ENNew]",
 ];
 
-const regAllHans = /^[\u201C\u201D\u3000-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+$/u;
 const regHans = /[\u201C\u201D\u2026\u3000-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+/u;
 const regEnglish = /^[A-Za-z\s/-<>\.\"]+/;
-const regJPHans = /[\u3000-\u30FF\u4E00-\u9FFF]+/u;
 const regKana = /[\u3040-\u30FF]+|[々〆〤]+/u;
 const regFullWidth = /[\uFF00-\uFFEF]+/u;
 const regHasMark = /[■＄×△□◎♪♥ÄÉ☆▼▽▲△<>«»（）]+/u;
@@ -40,15 +34,8 @@ const regMark = /^[…！？。"]+$/;
 
 //#region Utils
 
-const format = (str) => str + "{bar}｜{percentage}%｜{value}/{total}";
-const pgsConfig = (str) => [{ format: format(fmtPath(str)), barsize: 20 }, progress.Presets.shades_classic];
-const fmtPath = (str) =>
-  str
-    .replace(".exd.csv", "")
-    .replace("\\quest\\", "\\q\\")
-    .replace("\\custom\\", "\\c\\")
-    .replace("\\cut_scene\\", "\\cs\\")
-    .padEnd(60, " ");
+const format = (str) => str.padEnd(30, " ") + "{bar}｜{percentage}%｜{value}/{total}";
+const pgsConfig = (str) => [{ format: format(str), barsize: 30 }, progress.Presets.shades_classic];
 
 const question = (query) => {
   return new Promise((resolve) => rl.question(query, resolve));
@@ -131,13 +118,34 @@ const lobby = async () => {
       while (!folder || !checkFolder(folder)) {
         folder = await question("請輸入要執行的資料夾名稱：");
       }
-      await readFilesPath(folder).forEach((file) => hex2txt(file));
+      const hexFiles = readFilesPath(folder);
+      const hexBar = new progress.SingleBar(...pgsConfig("Hex 轉換進度："));
+      hexBar.start(hexFiles.length, 0);
+      hexFiles.forEach((file) => {
+        hex2txt(file);
+        hexBar.increment();
+      });
+      hexBar.stop();
       break;
     case 1:
-      readFilesPath("JPNew").forEach((file) => old2new(file));
+      const updateFiles = readFilesPath("JPNew");
+      const updateBar = new progress.SingleBar(...pgsConfig("版本更新進度："));
+      updateBar.start(updateFiles.length, 0);
+      updateFiles.forEach((file) => {
+        old2new(file);
+        updateBar.increment();
+      });
+      updateBar.stop();
       break;
     case 2:
-      readFilesPath("EXD").forEach((file) => mergeOthers(file));
+      const mergeFiles = readFilesPath("EXD");
+      const mergeBar = new progress.SingleBar(...pgsConfig("整合對照進度："));
+      mergeBar.start(mergeFiles.length, 0);
+      mergeFiles.forEach((file) => {
+        mergeOthers(file);
+        mergeBar.increment();
+      });
+      mergeBar.stop();
       break;
     case 3:
       await processCNNew();
@@ -157,8 +165,6 @@ lobby();
 
 const hex2txt = (file) => {
   const sourceLines = readLines(file);
-  const bar = new progress.SingleBar(...pgsConfig(file));
-  bar.start(sourceLines.length, 0);
 
   const transformHex = (oldHex) => {
     const hexContent = oldHex.replace(/<hex:|>/g, "");
@@ -224,7 +230,6 @@ const hex2txt = (file) => {
   const newLines = sourceLines.map((line) => {
     line = line.replaceAll(/>\x03/g, "03>").replaceAll(/\x03/g, "<hex:03>").replaceAll("\uFEFF", "");
     line = line.replaceAll(/<hex:.*?>/g, (match) => transformHex(match));
-    bar.increment();
     return line;
   });
 
@@ -234,7 +239,6 @@ const hex2txt = (file) => {
     return x - y;
   });
   writeExdFile(file, newLines);
-  bar.stop();
   if (file.includes("_chs.exd")) fs.renameSync(file, file.replace("_chs.exd", "_ja.exd"));
   if (file.includes("_tc.exd")) fs.renameSync(file, file.replace("_tc.exd", "_ja.exd"));
 };
@@ -366,74 +370,101 @@ const processENNew = async () => {
   bar.stop();
 };
 
-const old2new = (JPNew) => {
-  const EXDNew = JPNew.replace("JPNew", "EXD");
-  const EXDEANew = JPNew.replace("JPNew", "EXDEA");
-  const JPOld = JPNew.replace("JPNew", "JPOld");
-  const EXDOld = JPNew.replace("JPNew", "EXDOld");
+/**
+ * 版本更新核心決策邏輯：決定是否從舊版翻譯 (EXDOld) 繼承內容到新版 (EXDNew)
+ */
+const decideTranslation = (id, index, newVal, oldJPVal, oldEXDVal, isCompanion) => {
+  // 如果沒有舊版翻譯，直接回傳新版日文
+  if (!oldEXDVal || oldEXDVal === "0" || oldEXDVal === '""' || oldEXDVal === '"') return newVal;
 
-  if (fs.existsSync(EXDNew) && fs.existsSync(EXDEANew)) return;
+  // 1. 基本一致性判斷：如果日文沒變，且舊翻譯是有效文字 (含有漢字)
+  const isJPSame = oldJPVal === newVal;
+  const isOldTransValid = regHans.test(oldEXDVal) && !regMark.test(oldEXDVal);
 
-  const JNArr = readLines(JPNew);
-  const JOArr = fs.existsSync(JPOld) ? readLines(JPOld) : null;
-  const EOArr = fs.existsSync(EXDOld) ? readLines(EXDOld) : null;
+  if (isJPSame && isOldTransValid) {
+    // 排除純標點符號或特定空值
+    if (regMark.test(newVal)) return newVal;
 
-  const joMap = new Map();
-  if (JOArr) JOArr.forEach((l) => joMap.set(l.split('","')[0], l));
-  const eoMap = new Map();
-  if (EOArr) EOArr.forEach((l) => eoMap.set(l.split('","')[0], l));
+    // 如果新值含有漢字、假名或英文，且舊翻譯有意義
+    if (regHans.test(newVal) || regKana.test(newVal) || regEnglish.test(newVal)) {
+      return oldEXDVal;
+    }
 
-  const ENArr = [];
-  const ENEAArr = [];
-  const bar = new progress.SingleBar(...pgsConfig(EXDNew));
-  bar.start(JNArr.length, 0);
+    // 特殊處理 companion 檔案
+    if (isCompanion && regMark.test(newVal)) return oldEXDVal;
+  }
 
-  JNArr.forEach((JNLine) => {
-    const id = JNLine.split('","')[0];
+  // 2. 標記處理：如果新值含有特殊標記符號，優先考慮繼承舊版漢字翻譯
+  if ((regHasMark.test(newVal) || regMark.test(newVal)) && isOldTransValid) {
+    return oldEXDVal;
+  }
+
+  return newVal;
+};
+
+const old2new = (JPNewPath) => {
+  const EXDNewDir = JPNewPath.replace("JPNew", "EXD");
+  const JPOldPath = JPNewPath.replace("JPNew", "JPOld");
+  const EXDOldPath = JPNewPath.replace("JPNew", "EXDOld");
+
+  const JNLines = readLines(JPNewPath);
+  const JOLines = fs.existsSync(JPOldPath) ? readLines(JPOldPath) : [];
+  const EOLines = fs.existsSync(EXDOldPath) ? readLines(EXDOldPath) : [];
+
+  // 建立高效索引 Map
+  const buildIdMap = (lines) => {
+    const map = new Map();
+    lines.forEach((line) => {
+      const id = line.split('","', 1)[0];
+      if (id) map.set(id, line);
+    });
+    return map;
+  };
+
+  const joMap = buildIdMap(JOLines);
+  const eoMap = buildIdMap(EOLines);
+
+  const ENResults = [];
+  const isCompanion = JPNewPath.toLowerCase().includes("companion");
+
+  JNLines.forEach((JNLine) => {
+    const cells = JNLine.split('","');
+    const id = cells[0];
     const JOLine = joMap.get(id);
     const EOLine = eoMap.get(id);
 
-    const JAStr = JNLine.split('","');
-    const JOStr = JOLine?.split('","');
-    const EOStr = EOLine?.split('","');
-    const oldStr = new Array(JAStr.length);
+    // 只有在 ID 匹配時才解析舊版資料
+    const JOCells = JOLine ? JOLine.split('","') : null;
+    const EOCells = EOLine ? EOLine.split('","') : null;
 
-    const ENStr = JAStr.map((str, i) => {
-      if (JNLine === JOLine && EOStr && !regMark.test(EOStr[i]) && !/^(0|0"|")$/.test(EOStr[i]) && regJPHans.test(JNLine)) {
-        if ((regHans.test(str) || regKana.test(str) || regEnglish.test(str)) && !regMark.test(str) && regHans.test(EOStr[i]))
-          return EOStr[i];
-        if (regKana.test(str) && regEnglish.test(EOStr[i])) return EOStr[i];
-        if (regMark.test(str) && JPNew.includes("companion")) return EOStr[i];
+    const currentEXDCells = new Array(cells.length);
+
+    cells.forEach((val, i) => {
+      if (i === 0) {
+        currentEXDCells[i] = val;
+        return;
       }
-      if ((regHasMark.test(str) || regMark.test(str)) && EOStr?.[i] && regHans.test(EOStr[i]) && !regMark.test(EOStr[i])) return EOStr[i];
-      if (JOStr && JOStr[i] === JAStr[i] && EOStr?.[i] && regHans.test(EOStr[i]) && !regMark.test(EOStr[i])) return EOStr[i];
 
-      if (EOStr?.[i] && regHans.test(EOStr[i]) && !regMark.test(EOStr[i]) && !/^[0-9]+$/.test(EOStr[i]) && !/^[0-9]+$/.test(str))
-        oldStr[i] = EOStr[i];
-      if (EXDNew.includes("enpcresident") && EOStr?.[i] && regHans.test(EOStr[i])) oldStr[i] = EOStr[i];
-      return str;
+      const oldJPVal = JOCells?.[i];
+      const oldEXDVal = EOCells?.[i];
+
+      // 執行決策邏輯 (保守策略)
+      currentEXDCells[i] = decideTranslation(id, i, val, oldJPVal, oldEXDVal, isCompanion);
     });
 
-    if (ENStr.length > 1) {
-      ENArr.push(ENStr.join('","'));
-      const ENEAStr = [...ENStr];
-      oldStr.forEach((s, i) => {
-        if (s && ENStr[i]?.length) ENEAStr[i] = s;
-      });
-      ENEAArr.push(ENEAStr.join('","'));
+    if (cells.length > 1) {
+      ENResults.push(currentEXDCells.join('","'));
     }
-    bar.increment();
   });
 
-  (mkdir(EXDNew), mkdir(EXDEANew));
-  writeExdFile(EXDNew, ENArr);
-  writeExdFile(EXDEANew, ENEAArr);
-  bar.stop();
+  mkdir(EXDNewDir);
+  writeExdFile(EXDNewDir, ENResults);
 };
 
 const mergeOthers = (file) => {
   const sourceFolder = "CNNew";
   const otherFile = file.replace("EXD\\", `${sourceFolder}\\`);
+  const cnOldFile = file.replace("EXD\\", "CNOld\\");
   const JPNew = file.replace("EXD\\", "JPNew\\");
 
   if (!fs.existsSync(otherFile)) return;
@@ -441,67 +472,70 @@ const mergeOthers = (file) => {
   const currentLines = readLines(file);
   const otherLines = readLines(otherFile);
   const jpLines = fs.existsSync(JPNew) ? readLines(JPNew) : [];
+  const cnOldLines = fs.existsSync(cnOldFile) ? readLines(cnOldFile) : [];
 
   const otherMap = new Map();
   otherLines.forEach((l) => otherMap.set(l.split('","')[0], l));
   const jpMap = new Map();
   jpLines.forEach((l) => jpMap.set(l.split('","')[0], l));
-
-  const bar = new progress.SingleBar(...pgsConfig(file));
-  bar.start(currentLines.length, 0);
+  const cnOldMap = new Map();
+  cnOldLines.forEach((l) => cnOldMap.set(l.split('","')[0], l));
 
   const newLines = currentLines.map((line) => {
     const id = line.split('","')[0];
     const otherLine = otherMap.get(id);
     const jpLine = jpMap.get(id);
+    const cnOldLine = cnOldMap.get(id);
 
     if (otherLine && line.includes('","')) {
       const currentCells = line.split('","');
       const otherCells = otherLine.split('","');
       const jpCells = jpLine ? jpLine.split('","') : [];
+      const cnOldCells = cnOldLine ? cnOldLine.split('","') : [];
 
-      let modified = false;
       const updatedCells = currentCells.map((str, x) => {
         const strOth = otherCells[x];
         const strJP = jpCells[x];
+        const strCNO = cnOldCells[x];
+
         if (strOth === undefined) return str;
         if (!isTranslatable(str)) return str;
 
         const isUntouchedJp = strJP !== undefined && str === strJP;
         const hasKana = regKana.test(str);
+        const othHasKana = regKana.test(strOth);
         const isTargetPattern = regFullWidth.test(str) || regHasMark.test(str);
 
+        // 基本邏輯：處理假名、未動過的日文或目標格式
         let shouldReplace = (hasKana || isUntouchedJp || isTargetPattern) && !/^（★.+$/.test(str);
         const fileNameOverrides = ["orchestrion", "racingchocoboname", "title_0", "enpcresident", "pvpranktransient_0"];
         if (fileNameOverrides.some((name) => file.includes(name)) && (hasKana || isUntouchedJp)) shouldReplace = true;
 
-        if (regKana.test(strOth) && !hasKana && regHans.test(str)) shouldReplace = false;
+        // 排除掉新簡中含有假名的情況
+        if (othHasKana && !hasKana && regHans.test(str)) shouldReplace = false;
+
+        // 新增邏輯：當 EXD 已翻譯 (!= JP) 但與舊簡中一致 (== CNO)，代表是通用翻譯，套用新簡中的更新
+        if (!shouldReplace && strJP !== undefined && str !== strJP && str === strCNO) {
+          if (!othHasKana && isTranslatable(strOth)) {
+            shouldReplace = true;
+          }
+        }
 
         if (shouldReplace && isTranslatable(strOth) && !regMark.test(strOth)) {
-          if (str !== strOth) {
-            modified = true;
-            return strOth;
-          }
+          return strOth;
         } else if (str === "…………" && strOth?.includes("——")) {
-          modified = true;
           return strOth;
         } else if (regMark.test(str) && regKana.test(str) && regHans.test(strOth)) {
-          modified = true;
           return strOth;
         }
         return str;
       });
-      if (modified) {
-        bar.increment();
-        return updatedCells.join('","');
-      }
+      return updatedCells.join('","');
     }
-    bar.increment();
     return line;
   });
 
   writeExdFile(file, newLines);
-  bar.stop();
 };
 
 //#endregion
