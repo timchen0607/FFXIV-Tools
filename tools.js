@@ -23,12 +23,229 @@ const options = [
   "產生英文版檔案 [ENNew]",
 ];
 
-const regHans = /[\u201C\u201D\u2026\u3000-\u30ff\u3400-\u4DBF\u4E00-\u9FFF\uff00-\uff9f]+/u;
+const regHans = /[\u4E00-\u9FFF\u3400-\u4DBF\uF900-\uFAFF]+/u;
 const regEnglish = /^[A-Za-z\s/-<>\.\"]+/;
-const regKana = /[\u3040-\u30FF]+|[々〆〤]+/u;
+const regKana = /[\u3041-\u3096\u30A0-\u30FF]+|[々〆〤]+/u;
 const regFullWidth = /[\uFF00-\uFFEF]+/u;
 const regHasMark = /[■＄×△□◎♪♥ÄÉ☆▼▽▲△<>«»（）]+/u;
 const regMark = /^[…！？。"]+$/;
+
+/**
+ * 檔案特殊處理策略
+ * 每個 key 對應檔名關鍵字，可包含：
+ * - forceReplace: (boolean) 是否強制取代未動過的日文
+ * - preprocess: (function) 處理整行 cells 的移位或特殊邏輯
+ * - cellRules: (object) 針對特定索引欄位的規則
+ */
+const FILE_POLICIES = {
+  orchestrion: {
+    forceReplace: true,
+    cellRules: {
+      1: (str, strOth, strJP) => {
+        // 如果原本是日文且 CNNew 提供的是英文 (通常是曲名)，則允許替換
+        if (regKana.test(str) && isEnglishLabel(strOth)) {
+          return strOth;
+        }
+        return null;
+      },
+    },
+  },
+  quest: {
+    cellRules: {
+      1: (str, strOth, strJP) => {
+        // 任務檔案的第二欄 (索引 1) 如果原本是日文且 CNNew 提供的是英文，也允許替換
+        if (regKana.test(str) && isEnglishLabel(strOth)) {
+          return strOth;
+        }
+        return null;
+      },
+    },
+  },
+  massivepccontent: {
+    cellRules: {
+      3: (str, strOth, strJP) => {
+        // 第四欄 (索引 3) 如果原本是日文且 CNNew 提供的是英文，也允許替換
+        if (regKana.test(str) && isEnglishLabel(strOth)) {
+          return strOth;
+        }
+        return null;
+      },
+    },
+  },
+  creditlisttext: {
+    cellRules: {
+      1: (str, strOth, strJP) => {
+        // 第二欄 (索引 1) 如果原本是日文且 CNNew 提供的是英文，也允許替換
+        if (regKana.test(str) && isEnglishLabel(strOth)) {
+          return strOth;
+        }
+        return null;
+      },
+    },
+  },
+  racingchocoboname: {
+    forceReplace: true,
+    cellRules: {
+      1: (str, strOth, strJP) => {
+        if (strJP !== undefined && str === strJP && regHans.test(strOth)) {
+          return strOth;
+        }
+        return null;
+      },
+    },
+  },
+  title_0: { forceReplace: true },
+  enpcresident: {
+    forceReplace: true,
+    cellRules: {
+      3: (str, strOth, strJP) => {
+        // 第四欄如果 CNNew 有中文，即使目前內容不符合翻譯判定 (例如是空的) 也強制替換
+        if (regHans.test(strOth)) {
+          return strOth;
+        }
+        return null;
+      },
+    },
+  },
+  pvpranktransient_0: { forceReplace: true },
+  tripletriadcard: {
+    cellRules: {
+      1: (str, strOth, strJP) => {
+        // 如果與日版一致且 CN 提供的是中文翻譯，則進行替換
+        if (strJP !== undefined && str === strJP && regHans.test(strOth)) {
+          return strOth;
+        }
+        // 回傳 null 代表不符合特殊規則，繼續執行後續的通用判斷邏輯
+        return null;
+      },
+    },
+  },
+  wkscosmotoolname: {
+    cellRules: {
+      1: (str, strOth, strJP) => {
+        if (strJP !== undefined && str === strJP && regHans.test(strOth)) {
+          return strOth;
+        }
+        return null;
+      },
+    },
+  },
+  textcommandparam: {
+    cellRules: {
+      1: (str, strOth, strJP) => {
+        if (strJP !== undefined && str === strJP && regHans.test(strOth)) {
+          return strOth;
+        }
+        // 新增：如果原文是日文且 CNNew 提供的是英文，也允許替換
+        if (regKana.test(str) && isEnglishLabel(strOth)) {
+          return strOth;
+        }
+        return null;
+      },
+    },
+  },
+  relicnotecategory: {
+    cellRules: {
+      1: (str, strOth, strJP) => {
+        if (strJP !== undefined && str === strJP && regHans.test(strOth)) {
+          return strOth;
+        }
+        return null;
+      },
+    },
+  },
+  deepdungeonentrance: {
+    cellRules: {
+      2: (str, strOth, strJP) => {
+        if (strJP !== undefined && str === strJP && regHans.test(strOth)) {
+          return strOth;
+        }
+        return null;
+      },
+    },
+  },
+  bnpcname: {
+    cellRules: {
+      1: (str, strOth, strJP) => {
+        if (strJP !== undefined && str === strJP && regHans.test(strOth)) {
+          return strOth;
+        }
+        return null;
+      },
+    },
+  },
+  contentgauge: {
+    cellRules: {
+      2: (str, strOth, strJP) => {
+        if (strJP !== undefined && str === strJP && regHans.test(strOth)) {
+          return strOth;
+        }
+        return null;
+      },
+    },
+  },
+  companiontransient: {
+    cellRules: {
+      3: (str, strOth, strJP) => {
+        // 第四欄如果 CNNew 有中文，即使目前內容是 "..." 也強制替換
+        if (regHans.test(strOth)) {
+          return strOth;
+        }
+        return null;
+      },
+    },
+  },
+  mounttransient: {
+    cellRules: {
+      3: (str, strOth, strJP) => {
+        // 第四欄如果 CNNew 有中文，即使目前內容是 "..." 也強制替換
+        if (regHans.test(strOth)) {
+          return strOth;
+        }
+        return null;
+      },
+    },
+  },
+  completejournal: {
+    cellRules: {
+      6: (str, strOth, strJP) => {
+        // 第七欄 (索引 6) 如果原本是日文且 CNNew 提供的是英文，也允許替換
+        if (regKana.test(str) && isEnglishLabel(strOth)) {
+          return strOth;
+        }
+        return null;
+      },
+    },
+  },
+  voiceman: {
+    cellRules: {
+      1: (str, strOth, strJP) => {
+        // 第二欄：包含點號時，除非來源有中文否則不整合
+        if (str.includes("…")) {
+          return regHans.test(strOth) ? strOth : str;
+        }
+        return null;
+      },
+      2: (str, strOth, strJP) => {
+        // 第三欄：包含點號時，除非來源有中文否則不整合
+        if (str.includes("…")) {
+          return regHans.test(strOth) ? strOth : str;
+        }
+        return null;
+      },
+    },
+  },
+  instancecontenttextdata: {
+    updateRules: {
+      forceInheritIds: ["37631", "37632", "36733"],
+    },
+  },
+  companion: {
+    updateRules: {
+      inheritOnMark: true,
+    },
+  },
+};
 
 //#endregion
 
@@ -90,6 +307,15 @@ const isTranslatable = (s) => {
   if (!s || s === "0" || s.toLowerCase() === "true" || s.toLowerCase() === "false") return false;
   if (/^-?\d+(\.\d+)?$/.test(s)) return false;
   return regKana.test(s) || regHans.test(s) || regFullWidth.test(s) || regHasMark.test(s) || s.includes("<hex:");
+};
+
+// 判斷是否為純英文標籤 (排除布林、數字、系統保留字)
+const isEnglishLabel = (s) => {
+  if (!s || s.length < 2) return false;
+  const sys = ["true", "false", "default", "none", "id", "type"];
+  if (sys.includes(s.toLowerCase())) return false;
+  // 擴張標點符號：允許 , : ' ! ? & ( )
+  return /^[A-Za-z0-9\s/,\-\.<>\?！'":&!\(\)\"]+$/.test(s);
 };
 
 //#endregion
@@ -184,7 +410,13 @@ const hex2txt = (file) => {
           // 3 bytes (大多數中日文字)
           if ((buf[i + 1] & 0xc0) === 0x80 && (buf[i + 2] & 0xc0) === 0x80) {
             const potential = buf.slice(i, i + 3).toString("utf8");
-            if (regHans.test(potential) || regKana.test(potential) || regFullWidth.test(potential)) {
+            if (
+              regHans.test(potential) ||
+              regKana.test(potential) ||
+              regFullWidth.test(potential) ||
+              /[\u3000-\u303F\u2000-\u206F]/.test(potential) ||
+              regHasMark.test(potential)
+            ) {
               char = potential;
               bytesToSkip = 3;
             }
@@ -193,7 +425,13 @@ const hex2txt = (file) => {
           // 2 bytes
           if ((buf[i + 1] & 0xc0) === 0x80) {
             const potential = buf.slice(i, i + 2).toString("utf8");
-            if (regHans.test(potential) || regKana.test(potential) || regFullWidth.test(potential)) {
+            if (
+              regHans.test(potential) ||
+              regKana.test(potential) ||
+              regFullWidth.test(potential) ||
+              /[\u3000-\u303F\u2000-\u206F]/.test(potential) ||
+              regHasMark.test(potential)
+            ) {
               char = potential;
               bytesToSkip = 2;
             }
@@ -295,7 +533,7 @@ const processCNNew = async () => {
           if (strJP === undefined) return str;
 
           let newStr = str;
-          if (regKana.test(newStr) && newStr !== strJP) newStr = strJP;
+          if (regKana.test(newStr.replaceAll("・", "")) && newStr !== strJP) newStr = strJP;
           if (strJP.includes(tagName) && newStr.includes(tagFull)) newStr = newStr.replaceAll(tagFull, tagName);
           else if (strJP.includes(tagFull) && newStr.includes(tagName)) newStr = newStr.replaceAll(tagName, tagFull);
           newStr = newStr.replace(new RegExp(`([\\u4E00-\\u9FFF])${playerTagsReg}`, "g"), "$1 $2");
@@ -373,25 +611,31 @@ const processENNew = async () => {
 /**
  * 版本更新核心決策邏輯：決定是否從舊版翻譯 (EXDOld) 繼承內容到新版 (EXDNew)
  */
-const decideTranslation = (id, index, newVal, oldJPVal, oldEXDVal, isCompanion) => {
+const decideTranslation = (id, index, newVal, oldJPVal, oldEXDVal, policy) => {
   // 如果沒有舊版翻譯，直接回傳新版日文
   if (!oldEXDVal || oldEXDVal === "0" || oldEXDVal === '""' || oldEXDVal === '"') return newVal;
 
-  // 1. 基本一致性判斷：如果日文沒變，且舊翻譯是有效文字 (含有漢字)
+  // 1. 基本一致性判斷：如果日文沒變
   const isJPSame = oldJPVal === newVal;
-  const isOldTransValid = regHans.test(oldEXDVal) && !regMark.test(oldEXDVal);
+
+  // 從 Policy 讀取規則
+  const updateRules = policy?.updateRules;
+  const cleanID = id.replace(/"/g, "");
+  const forceInherit = updateRules?.forceInheritIds?.includes(cleanID);
+
+  const isOldTransValid = (regHans.test(oldEXDVal) || forceInherit) && !regMark.test(oldEXDVal);
 
   if (isJPSame && isOldTransValid) {
     // 排除純標點符號或特定空值
-    if (regMark.test(newVal)) return newVal;
+    if (regMark.test(newVal) && !forceInherit) return newVal;
 
     // 如果新值含有漢字、假名或英文，且舊翻譯有意義
-    if (regHans.test(newVal) || regKana.test(newVal) || regEnglish.test(newVal)) {
+    if (regHans.test(newVal) || regKana.test(newVal) || regEnglish.test(newVal) || forceInherit) {
       return oldEXDVal;
     }
 
-    // 特殊處理 companion 檔案
-    if (isCompanion && regMark.test(newVal)) return oldEXDVal;
+    // 特殊處理特定檔案類型（如 companion）的標點符號繼承
+    if (updateRules?.inheritOnMark && regMark.test(newVal)) return oldEXDVal;
   }
 
   // 2. 標記處理：如果新值含有特殊標記符號，優先考慮繼承舊版漢字翻譯
@@ -425,7 +669,10 @@ const old2new = (JPNewPath) => {
   const eoMap = buildIdMap(EOLines);
 
   const ENResults = [];
-  const isCompanion = JPNewPath.toLowerCase().includes("companion");
+
+  // 取得目前檔案的策略 (用於版本更新)
+  const policyKey = Object.keys(FILE_POLICIES).find((key) => JPNewPath.toLowerCase().includes(key));
+  const policy = FILE_POLICIES[policyKey];
 
   JNLines.forEach((JNLine) => {
     const cells = JNLine.split('","');
@@ -448,8 +695,8 @@ const old2new = (JPNewPath) => {
       const oldJPVal = JOCells?.[i];
       const oldEXDVal = EOCells?.[i];
 
-      // 執行決策邏輯 (保守策略)
-      currentEXDCells[i] = decideTranslation(id, i, val, oldJPVal, oldEXDVal, isCompanion);
+      // 執行決策邏輯 (傳入 policy 物件)
+      currentEXDCells[i] = decideTranslation(id, i, val, oldJPVal, oldEXDVal, policy);
     });
 
     if (cells.length > 1) {
@@ -481,6 +728,10 @@ const mergeOthers = (file) => {
   const cnOldMap = new Map();
   cnOldLines.forEach((l) => cnOldMap.set(l.split('","')[0], l));
 
+  // 取得目前檔案的策略 (不區分大小寫)
+  const policyKey = Object.keys(FILE_POLICIES).find((key) => file.toLowerCase().includes(key));
+  const policy = FILE_POLICIES[policyKey];
+
   const newLines = currentLines.map((line) => {
     const id = line.split('","')[0];
     const otherLine = otherMap.get(id);
@@ -488,31 +739,49 @@ const mergeOthers = (file) => {
     const cnOldLine = cnOldMap.get(id);
 
     if (otherLine && line.includes('","')) {
-      const currentCells = line.split('","');
+      let currentCells = line.split('","');
       const otherCells = otherLine.split('","');
       const jpCells = jpLine ? jpLine.split('","') : [];
       const cnOldCells = cnOldLine ? cnOldLine.split('","') : [];
+
+      // 執行前置處理策略
+      if (policy && policy.preprocess) {
+        currentCells = policy.preprocess(currentCells, otherCells, jpCells);
+      }
 
       const updatedCells = currentCells.map((str, x) => {
         const strOth = otherCells[x];
         const strJP = jpCells[x];
         const strCNO = cnOldCells[x];
 
+        // 優先執行特定欄位規則 (即使 strOth 是 undefined 或 str 是空的)
+        if (policy && policy.cellRules && policy.cellRules[x]) {
+          const ruleResult = policy.cellRules[x](str, strOth, strJP, strCNO);
+          if (ruleResult !== null) return ruleResult;
+        }
+
         if (strOth === undefined) return str;
+
         if (!isTranslatable(str)) return str;
 
         const isUntouchedJp = strJP !== undefined && str === strJP;
         const hasKana = regKana.test(str);
+        const hasHans = regHans.test(str);
         const othHasKana = regKana.test(strOth);
         const isTargetPattern = regFullWidth.test(str) || regHasMark.test(str);
 
-        // 基本邏輯：處理假名、未動過的日文或目標格式
-        let shouldReplace = (hasKana || isUntouchedJp || isTargetPattern) && !/^（★.+$/.test(str);
-        const fileNameOverrides = ["orchestrion", "racingchocoboname", "title_0", "enpcresident", "pvpranktransient_0"];
-        if (fileNameOverrides.some((name) => file.includes(name)) && (hasKana || isUntouchedJp)) shouldReplace = true;
+        // 改良判定邏輯：
+        // 1. 如果有假名，或是跟日文版完全一樣，則需要替換。
+        // 2. 如果是特殊格式 (全形符號等)，但前提是它「不含漢字」，才視為待替換的日文格式。
+        let shouldReplace = (hasKana || isUntouchedJp || (isTargetPattern && !hasHans)) && !/^（★.+$/.test(str);
 
-        // 排除掉新簡中含有假名的情況
-        if (othHasKana && !hasKana && regHans.test(str)) shouldReplace = false;
+        // 套用策略中的強制替換
+        if (policy && policy.forceReplace && (hasKana || isUntouchedJp)) {
+          shouldReplace = true;
+        }
+
+        // 排除掉新簡中含有假名的情況 (保護已翻譯內容)
+        if (othHasKana && !hasKana && hasHans) shouldReplace = false;
 
         // 新增邏輯：當 EXD 已翻譯 (!= JP) 但與舊簡中一致 (== CNO)，代表是通用翻譯，套用新簡中的更新
         if (!shouldReplace && strJP !== undefined && str !== strJP && str === strCNO) {
@@ -521,13 +790,17 @@ const mergeOthers = (file) => {
           }
         }
 
-        if (shouldReplace && isTranslatable(strOth) && !regMark.test(strOth)) {
-          return strOth;
-        } else if (str === "…………" && strOth?.includes("——")) {
-          return strOth;
-        } else if (regMark.test(str) && regKana.test(str) && regHans.test(strOth)) {
-          return strOth;
+        // 判定是否執行替換
+        if (shouldReplace && isTranslatable(strOth)) {
+          // 允許替換的情況：
+          // 1. 新譯文不是純標點符號 (含有實質文字內容)
+          // 2. 新譯文是純標點，但原文也是標點類內容 (包含帶有「ッ」的日式標點)
+          const isSrcMarkLike = regMark.test(str) || /^[…！？。"ッ\s]+$/.test(str);
+          if (!regMark.test(strOth) || isSrcMarkLike) {
+            return strOth;
+          }
         }
+
         return str;
       });
       return updatedCells.join('","');
