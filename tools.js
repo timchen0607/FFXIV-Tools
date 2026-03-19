@@ -60,6 +60,15 @@ const FILE_POLICIES = {
         return null;
       },
     },
+    updateCellRules: {
+      2: (newVal, oldJPVal, oldEXDVal) => {
+        // 第三欄 (索引 2) 就算 EXDOld 是英文，只要 JPNew 是日文，就允許被取代 (繼承舊翻譯)
+        if (regKana.test(newVal) && isEnglishLabel(oldEXDVal)) {
+          return oldEXDVal;
+        }
+        return null;
+      },
+    },
   },
   massivepccontent: {
     cellRules: {
@@ -306,7 +315,14 @@ const writeExdFile = (file, lines) => {
 const isTranslatable = (s) => {
   if (!s || s === "0" || s.toLowerCase() === "true" || s.toLowerCase() === "false") return false;
   if (/^-?\d+(\.\d+)?$/.test(s)) return false;
-  return regKana.test(s) || regHans.test(s) || regFullWidth.test(s) || regHasMark.test(s) || s.includes("<hex:");
+  return (
+    regKana.test(s) ||
+    regHans.test(s) ||
+    regFullWidth.test(s) ||
+    regHasMark.test(s) ||
+    regMark.test(s) ||
+    s.includes("<hex:")
+  );
 };
 
 // 判斷是否為純英文標籤 (排除布林、數字、系統保留字)
@@ -533,7 +549,10 @@ const processCNNew = async () => {
           if (strJP === undefined) return str;
 
           let newStr = str;
-          if (regKana.test(newStr.replaceAll("・", "")) && newStr !== strJP) newStr = strJP;
+          // 先移除中點符號再判定是否含有假名，避免因點號導致誤還原
+          const checkStr = newStr.replace(/[・·‧ー]/g, "");
+          if (regKana.test(checkStr) && newStr !== strJP) newStr = strJP;
+
           if (strJP.includes(tagName) && newStr.includes(tagFull)) newStr = newStr.replaceAll(tagFull, tagName);
           else if (strJP.includes(tagFull) && newStr.includes(tagName)) newStr = newStr.replaceAll(tagName, tagFull);
           newStr = newStr.replace(new RegExp(`([\\u4E00-\\u9FFF])${playerTagsReg}`, "g"), "$1 $2");
@@ -615,6 +634,12 @@ const decideTranslation = (id, index, newVal, oldJPVal, oldEXDVal, policy) => {
   // 如果沒有舊版翻譯，直接回傳新版日文
   if (!oldEXDVal || oldEXDVal === "0" || oldEXDVal === '""' || oldEXDVal === '"') return newVal;
 
+  // 執行自定義更新規則
+  if (policy?.updateCellRules?.[index]) {
+    const ruleResult = policy.updateCellRules[index](newVal, oldJPVal, oldEXDVal);
+    if (ruleResult !== null) return ruleResult;
+  }
+
   // 1. 基本一致性判斷：如果日文沒變
   const isJPSame = oldJPVal === newVal;
 
@@ -623,7 +648,7 @@ const decideTranslation = (id, index, newVal, oldJPVal, oldEXDVal, policy) => {
   const cleanID = id.replace(/"/g, "");
   const forceInherit = updateRules?.forceInheritIds?.includes(cleanID);
 
-  const isOldTransValid = (regHans.test(oldEXDVal) || forceInherit) && !regMark.test(oldEXDVal);
+  const isOldTransValid = (regHans.test(oldEXDVal) || regFullWidth.test(oldEXDVal) || forceInherit) && !regMark.test(oldEXDVal);
 
   if (isJPSame && isOldTransValid) {
     // 排除純標點符號或特定空值
@@ -760,14 +785,16 @@ const mergeOthers = (file) => {
           if (ruleResult !== null) return ruleResult;
         }
 
-        if (strOth === undefined) return str;
+        // 如果來源是空的或無效的 CSV 欄位殘留，則不整合
+        if (!strOth || strOth === "" || strOth === '"' || strOth === '""') return str;
 
         if (!isTranslatable(str)) return str;
 
         const isUntouchedJp = strJP !== undefined && str === strJP;
-        const hasKana = regKana.test(str);
+        const checkStr = str.replace(/[・·‧ー]/g, "");
+        const hasKana = regKana.test(checkStr);
         const hasHans = regHans.test(str);
-        const othHasKana = regKana.test(strOth);
+        const othHasKana = regKana.test(strOth.replace(/[・·‧ー]/g, ""));
         const isTargetPattern = regFullWidth.test(str) || regHasMark.test(str);
 
         // 改良判定邏輯：
@@ -792,13 +819,16 @@ const mergeOthers = (file) => {
 
         // 判定是否執行替換
         if (shouldReplace && isTranslatable(strOth)) {
-          // 允許替換的情況：
-          // 1. 新譯文不是純標點符號 (含有實質文字內容)
-          // 2. 新譯文是純標點，但原文也是標點類內容 (包含帶有「ッ」的日式標點)
-          const isSrcMarkLike = regMark.test(str) || /^[…！？。"ッ\s]+$/.test(str);
-          if (!regMark.test(strOth) || isSrcMarkLike) {
-            return strOth;
+          const isSrcPureMarks = regMark.test(str);
+          const hasKanaInSrc = regKana.test(str);
+
+          // 如果原文只是標點符號且無假名，則維持原文 (不整合)
+          if (isSrcPureMarks && !hasKanaInSrc) {
+            return str;
           }
+
+          // 其他情況（如含有假名），即使 CNNew 只是標點符號也進行整合
+          return strOth;
         }
 
         return str;
