@@ -24,11 +24,11 @@ const options = [
 ];
 
 const regHans = /[\u4E00-\u9FFF\u3400-\u4DBF\uF900-\uFAFF]+/u;
-const regEnglish = /^[A-Za-z\s/-<>\.\"]+/;
-const regKana = /[\u3041-\u3096\u30A0-\u30FF]+|[々〆〤]+/u;
+const regEnglish = /^[A-Za-z0-9\s/,\-\.<>\?！'":&!\(\)\"]+/;
+const regKana = /[\u3041-\u309F\u30A0-\u30FF\uFF66-\uFF9F\u31F0-\u31FF\u3099-\u309C]+|[々〆〤]+/u;
 const regFullWidth = /[\uFF00-\uFFEF]+/u;
-const regHasMark = /[■＄×△□◎♪♥ÄÉ☆▼▽▲△<>«»（）]+/u;
-const regMark = /^[…！？。"]+$/;
+const regHasMark = /[■＄×△□◎○◇●★☆▼▽▲△<>«»（）…！？。※]+/u;
+const regMark = /^[…！？。"!?？]+$/;
 
 /**
  * 檔案特殊處理策略
@@ -50,11 +50,29 @@ const FILE_POLICIES = {
       },
     },
   },
+  action: {
+    cellRules: {
+      1: (str, strOth, strJP) => {
+        // 技能檔案的第二欄 (索引 1) 如果原本是日文且 CNNew 提供的是英文，也允許替換
+        if (regKana.test(str) && isEnglishLabel(strOth)) {
+          return strOth;
+        }
+        return null;
+      },
+    },
+  },
   quest: {
     cellRules: {
       1: (str, strOth, strJP) => {
         // 任務檔案的第二欄 (索引 1) 如果原本是日文且 CNNew 提供的是英文，也允許替換
         if (regKana.test(str) && isEnglishLabel(strOth)) {
+          return strOth;
+        }
+        return null;
+      },
+      2: (str, strOth, strJP) => {
+        // 任務檔案的第三欄 (索引 2) 如果原本是日文且 CNNew 提供的是英文，也允許替換
+        if (str === '海兵魂"' && isEnglishLabel(strOth)) {
           return strOth;
         }
         return null;
@@ -65,6 +83,17 @@ const FILE_POLICIES = {
         // 第三欄 (索引 2) 就算 EXDOld 是英文，只要 JPNew 是日文，就允許被取代 (繼承舊翻譯)
         if (regKana.test(newVal) && isEnglishLabel(oldEXDVal)) {
           return oldEXDVal;
+        }
+        return null;
+      },
+    },
+  },
+  cabinetsubcategory: {
+    cellRules: {
+      2: (str, strOth, strJP) => {
+        // 第三欄 (索引 2) 如果包含紅蓮祭、守護天節、星芒祭則不整合
+        if (["紅蓮祭", "守護天節", "星芒祭"].some((k) => str.includes(k))) {
+          return str;
         }
         return null;
       },
@@ -107,10 +136,10 @@ const FILE_POLICIES = {
   enpcresident: {
     forceReplace: true,
     cellRules: {
-      3: (str, strOth, strJP) => {
-        // 第四欄如果 CNNew 有中文，即使目前內容不符合翻譯判定 (例如是空的) 也強制替換
-        if (regHans.test(strOth)) {
-          return strOth;
+      3: (str, strOth, strJP, strCNO, currentCells, otherCells) => {
+        // 最高優先級：只要來源有意義的文字（含中、日、英文句子），即使原文是空的也允許整合
+        if (isTranslatable(otherCells[9]) && !isTranslatable(currentCells[9])) {
+          return otherCells[9];
         }
         return null;
       },
@@ -237,6 +266,10 @@ const FILE_POLICIES = {
       },
       2: (str, strOth, strJP) => {
         // 第三欄：包含點號時，除非來源有中文否則不整合
+        if (regKana.test(str)) {
+          return !regKana.test(strOth) ? strOth : str;
+        }
+        // 第三欄：包含點號時，除非來源有中文否則不整合
         if (str.includes("…")) {
           return regHans.test(strOth) ? strOth : str;
         }
@@ -246,7 +279,24 @@ const FILE_POLICIES = {
   },
   instancecontenttextdata: {
     updateRules: {
-      forceInheritIds: ["37631", "37632", "36733"],
+      forceInheritIds: ["37631", "37632", "37633"],
+    },
+    cellRules: {
+      1: (str, strOth, strJP) => {
+        // 任務檔案的第三欄 (索引 2) 如果原本是日文且 CNNew 提供的是英文，也允許替換
+        if (str === '水平線を渡る神よ"' && isEnglishLabel(strOth)) {
+          return strOth;
+        }
+        return null;
+      },
+    },
+  },
+  completion: {
+    cellRules: {
+      5: (str, strOth, strJP) => {
+        // 第六欄 (索引 5) 強制不整合，維持原樣
+        return str;
+      },
     },
   },
   companion: {
@@ -311,6 +361,15 @@ const writeExdFile = (file, lines) => {
   fs.writeFileSync(file, content, "utf8");
 };
 
+// 判斷是否為純英文標籤 (排除布林、數字、系統保留字)
+const isEnglishLabel = (s) => {
+  if (!s || s.length < 2) return false;
+  const sys = ["true", "false", "default", "none", "id", "type"];
+  if (sys.includes(s.toLowerCase())) return false;
+  // 擴張標點符號：允許 , : ' ! ? & ( )
+  return /^[A-Za-z0-9\s/,\-\.<>\?！'":&!\(\)\"]+$/.test(s);
+};
+
 // 智慧判斷函式：判斷是否為「可翻譯的文字內容」
 const isTranslatable = (s) => {
   if (!s || s === "0" || s.toLowerCase() === "true" || s.toLowerCase() === "false") return false;
@@ -321,17 +380,9 @@ const isTranslatable = (s) => {
     regFullWidth.test(s) ||
     regHasMark.test(s) ||
     regMark.test(s) ||
+    /[\!\?]+/.test(s) ||
     s.includes("<hex:")
   );
-};
-
-// 判斷是否為純英文標籤 (排除布林、數字、系統保留字)
-const isEnglishLabel = (s) => {
-  if (!s || s.length < 2) return false;
-  const sys = ["true", "false", "default", "none", "id", "type"];
-  if (sys.includes(s.toLowerCase())) return false;
-  // 擴張標點符號：允許 , : ' ! ? & ( )
-  return /^[A-Za-z0-9\s/,\-\.<>\?！'":&!\(\)\"]+$/.test(s);
 };
 
 //#endregion
@@ -388,6 +439,14 @@ const lobby = async () => {
         mergeBar.increment();
       });
       mergeBar.stop();
+      // 執行後處理 (例如 addon 特殊邏輯)
+      const postMergeBar = new progress.SingleBar(...pgsConfig("後處理進度："));
+      postMergeBar.start(mergeFiles.length, 0);
+      mergeFiles.forEach((file) => {
+        processPostMerge(file);
+        postMergeBar.increment();
+      });
+      postMergeBar.stop();
       break;
     case 3:
       await processCNNew();
@@ -680,7 +739,23 @@ const old2new = (JPNewPath) => {
   const JOLines = fs.existsSync(JPOldPath) ? readLines(JPOldPath) : [];
   const EOLines = fs.existsSync(EXDOldPath) ? readLines(EXDOldPath) : [];
 
-  // 建立高效索引 Map
+  // 1. 建立「內容索引」：Key 是日文內容（排除ID），Value 是對應的舊翻譯與行號
+  const buildContentIndex = (jpLines, exdLines) => {
+    const index = new Map();
+    jpLines.forEach((line, i) => {
+      const exdLine = exdLines[i];
+      if (!exdLine) return;
+
+      const cells = line.split('","');
+      const content = cells.slice(1).join('","'); // 排除 ID 的純內容
+
+      if (!index.has(content)) index.set(content, []);
+      index.get(content).push({ id: cells[0], exdLine, rowIdx: i });
+    });
+    return index;
+  };
+
+  // 2. 建立「ID 索引」：用於傳統的精確匹配
   const buildIdMap = (lines) => {
     const map = new Map();
     lines.forEach((line) => {
@@ -690,43 +765,70 @@ const old2new = (JPNewPath) => {
     return map;
   };
 
-  const joMap = buildIdMap(JOLines);
-  const eoMap = buildIdMap(EOLines);
+  const contentIndex = buildContentIndex(JOLines, EOLines);
+  const joIdToIdx = new Map();
+  JOLines.forEach((line, i) => joIdToIdx.set(line.split('","', 1)[0], i));
 
+  // 記錄已使用的舊版行號，避免重複對應
+  const usedOldRowIdxs = new Set();
   const ENResults = [];
 
   // 取得目前檔案的策略 (用於版本更新)
   const policyKey = Object.keys(FILE_POLICIES).find((key) => JPNewPath.toLowerCase().includes(key));
   const policy = FILE_POLICIES[policyKey];
 
-  JNLines.forEach((JNLine) => {
+  JNLines.forEach((JNLine, currentIdx) => {
     const cells = JNLine.split('","');
     const id = cells[0];
-    const JOLine = joMap.get(id);
-    const EOLine = eoMap.get(id);
 
-    // 只有在 ID 匹配時才解析舊版資料
-    const JOCells = JOLine ? JOLine.split('","') : null;
-    const EOCells = EOLine ? EOLine.split('","') : null;
+    if (cells.length <= 1) {
+      ENResults.push(JNLine);
+      return;
+    }
 
-    const currentEXDCells = new Array(cells.length);
+    const currentContent = cells.slice(1).join('","');
+    let matchedOldJP = null;
+    let matchedOldEXD = null;
 
-    cells.forEach((val, i) => {
-      if (i === 0) {
-        currentEXDCells[i] = val;
-        return;
+    // --- 嚴格匹配策略 ---
+
+    // A. 優先嘗試「ID + 內容」完全一致且未被使用的匹配 (最安全)
+    const joIdx = joIdToIdx.get(id);
+    if (joIdx !== undefined && !usedOldRowIdxs.has(joIdx)) {
+      const oldContent = JOLines[joIdx].split('","').slice(1).join('","');
+      if (oldContent === currentContent) {
+        matchedOldJP = JOLines[joIdx];
+        matchedOldEXD = EOLines[joIdx];
+        usedOldRowIdxs.add(joIdx);
       }
+    }
 
-      const oldJPVal = JOCells?.[i];
-      const oldEXDVal = EOCells?.[i];
+    // B. 若 A 失敗，嘗試在舊版搜尋「內容完全一致」且「未被使用」的行 (處理位移)
+    if (!matchedOldJP && contentIndex.has(currentContent)) {
+      const candidates = contentIndex.get(currentContent).filter((c) => !usedOldRowIdxs.has(c.rowIdx));
+      if (candidates.length > 0) {
+        // 找一個物理位置（行號）最接近的舊資料
+        const bestMatch = candidates.reduce((prev, curr) =>
+          Math.abs(curr.rowIdx - currentIdx) < Math.abs(prev.rowIdx - currentIdx) ? curr : prev,
+        );
+        matchedOldJP = JOLines[bestMatch.rowIdx];
+        matchedOldEXD = bestMatch.exdLine;
+        usedOldRowIdxs.add(bestMatch.rowIdx);
+      }
+    }
 
-      // 執行決策邏輯 (傳入 policy 物件)
-      currentEXDCells[i] = decideTranslation(id, i, val, oldJPVal, oldEXDVal, policy);
+    // 如果內容微調或完全新插入，不進行任何匹配，保持為新版日文
+    // 這確保了後續整合他人版本時，能正確識別並填入新翻譯
+
+    const JOCells = matchedOldJP ? matchedOldJP.split('","') : null;
+    const EOCells = matchedOldEXD ? matchedOldEXD.split('","') : null;
+
+    const currentEXDCells = cells.map((val, i) => {
+      if (i === 0) return val;
+      return decideTranslation(id, i, val, JOCells?.[i], EOCells?.[i], policy);
     });
 
-    if (cells.length > 1) {
-      ENResults.push(currentEXDCells.join('","'));
-    }
+    ENResults.push(currentEXDCells.join('","'));
   });
 
   mkdir(EXDNewDir);
@@ -734,8 +836,7 @@ const old2new = (JPNewPath) => {
 };
 
 const mergeOthers = (file) => {
-  const sourceFolder = "CNNew";
-  const otherFile = file.replace("EXD\\", `${sourceFolder}\\`);
+  const otherFile = file.replace("EXD\\", `CNNew\\`);
   const cnOldFile = file.replace("EXD\\", "CNOld\\");
   const JPNew = file.replace("EXD\\", "JPNew\\");
 
@@ -779,9 +880,9 @@ const mergeOthers = (file) => {
         const strJP = jpCells[x];
         const strCNO = cnOldCells[x];
 
-        // 優先執行特定欄位規則 (即使 strOth 是 undefined 或 str 是空的)
+        // 1. 特定欄位規則
         if (policy && policy.cellRules && policy.cellRules[x]) {
-          const ruleResult = policy.cellRules[x](str, strOth, strJP, strCNO);
+          const ruleResult = policy.cellRules[x](str, strOth, strJP, strCNO, currentCells, otherCells);
           if (ruleResult !== null) return ruleResult;
         }
 
@@ -839,6 +940,105 @@ const mergeOthers = (file) => {
   });
 
   writeExdFile(file, newLines);
+};
+
+/**
+ * 針對特定檔案的後處理邏輯 (例如 addon_0_ja)
+ * 檢查是否有連續的英文+日文行對應到中文+空行的情況
+ */
+const processPostMerge = (file) => {
+  const fileNameLower = file.toLowerCase();
+
+  // 只處理 addon 檔案
+  if (!fileNameLower.includes("addon_0_")) return;
+
+  processAddonSpecial(file);
+};
+
+/**
+ * 針對 addon_0_ja 的特殊處理
+ * 當 EXD 中有「英文行 + 日文行」組合，對應 CNNew 是「中文行 + 空行」時
+ * 將 EXD 的日文行替換為 CNNew 的中文行
+ */
+const processAddonSpecial = (file) => {
+  const cnNewFile = file.replace("EXD\\", "CNNew\\");
+
+  if (!fs.existsSync(cnNewFile)) return;
+
+  const exdLines = readLines(file);
+  const cnNewLines = readLines(cnNewFile);
+
+  // 建立 CNNew 的 ID 到行的映射
+  const cnNewMap = new Map();
+  cnNewLines.forEach((line) => {
+    const id = line.split('","')[0];
+    cnNewMap.set(id, line);
+  });
+
+  let hasChanges = false;
+  const updatedLines = [];
+  let skipNext = false;
+
+  for (let i = 0; i < exdLines.length; i++) {
+    // 如果上一個迭代已經處理過這一行，則跳過
+    if (skipNext) {
+      skipNext = false;
+      continue;
+    }
+
+    const currentLine = exdLines[i];
+    const nextLine = i + 1 < exdLines.length ? exdLines[i + 1] : null;
+
+    // 檢查是否符合特殊模式
+    if (nextLine && currentLine.includes('","') && nextLine.includes('","')) {
+      const currentCells = currentLine.split('","');
+      const nextCells = nextLine.split('","');
+      const currentId = currentCells[0];
+      const nextId = nextCells[0];
+
+      // 移除引號後進行 ID 數值比較
+      const currentIdNum = parseInt(currentId.replace(/"/g, ""));
+      const nextIdNum = parseInt(nextId.replace(/"/g, ""));
+
+      // 必須是連續的 ID
+      if (!isNaN(currentIdNum) && !isNaN(nextIdNum) && nextIdNum === currentIdNum + 1) {
+        // 移除末尾引號後獲取內容
+        const currentContent = currentCells[1]?.replace(/"$/g, "") || "";
+        const nextContent = nextCells[1]?.replace(/"$/g, "") || "";
+
+        // 檢查 EXD 中是否為「英文行 + 日文行」的組合
+        if (isEnglishLabel(currentContent) && regKana.test(nextContent)) {
+          const cnCurrLine = cnNewMap.get(currentId);
+          const cnNextLine = cnNewMap.get(nextId);
+
+          if (cnCurrLine && cnNextLine) {
+            const cnCurrCells = cnCurrLine.split('","');
+            const cnNextCells = cnNextLine.split('","');
+            const cnCurrContent = cnCurrCells[1]?.replace(/"$/g, "") || "";
+            const cnNextContent = cnNextCells[1]?.replace(/"$/g, "") || "";
+
+            // 檢查 CNNew 中是否為「中文行 + 空行」的組合
+            if (regHans.test(cnCurrContent) && (!cnNextContent || cnNextContent === "" || cnNextContent === '"')) {
+              // 執行替換：將日文行的內容替換為中文
+              updatedLines.push(currentLine); // 先添加英文行（不變）
+              const replacedCells = nextCells.slice();
+              replacedCells[1] = cnCurrContent + '"'; // 加回末尾引號
+              updatedLines.push(replacedCells.join('","')); // 再添加已替換的日文行
+              hasChanges = true;
+              skipNext = true; // 標記跳過下一行
+              continue;
+            }
+          }
+        }
+      }
+    }
+
+    updatedLines.push(currentLine);
+  }
+
+  if (hasChanges) {
+    writeExdFile(file, updatedLines);
+  }
 };
 
 //#endregion
