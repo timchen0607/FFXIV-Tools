@@ -20,6 +20,7 @@ const options = [
   "版本更新 [EXDOld, JPNew, JPOld]",
   "整合他人版本 [EXD, JPNew, CNNew, CNOld]",
   "處理簡體文本 [CNNew]",
+  "處理魔光鍵影輸入 [EXD, ENNew]",
   "產生英文版檔案 [ENNew]",
 ];
 
@@ -452,6 +453,9 @@ const lobby = async () => {
       await processCNNew();
       break;
     case 4:
+      await processKtgTypeWordTextData();
+      break;
+    case 5:
       await processENNew();
       break;
   }
@@ -638,6 +642,14 @@ const processENNew = async () => {
   bar.start(files.length, 0);
 
   files.forEach((file) => {
+    const enExdDir = file.replace("ENNew\\", `ENEXD\\`);
+    if (path.basename(file).startsWith("ktgtypewordtextdata_0")) {
+      mkdir(enExdDir);
+      fs.copyFileSync(file, enExdDir);
+      bar.increment();
+      return;
+    }
+
     // 尋找對應的中文原始檔
     let exdPath = file.replace("ENNew\\", `..\\FFXIV-TWN\\EXDOG\\`).replace("_en.exd", "_ja.exd");
     if (!fs.existsSync(exdPath)) {
@@ -677,13 +689,48 @@ const processENNew = async () => {
       return updatedCells.join('","');
     });
 
-    const enExdDir = file.replace("ENNew\\", `ENEXD\\`);
     mkdir(enExdDir);
     writeExdFile(enExdDir, outputLines);
     bar.increment();
   });
 
   bar.stop();
+};
+
+const processKtgTypeWordTextData = async () => {
+  const exdFile = path.join("EXD", "ktgtypewordtextdata_0_ja.exd.csv");
+  const enNewFile = path.join("ENNew", "ktgtypewordtextdata_0_en.exd.csv");
+
+  if (!fs.existsSync(exdFile)) throw new Error(`找不到 EXD 檔案：${exdFile}`);
+  if (!fs.existsSync(enNewFile)) throw new Error(`找不到 ENNew 檔案：${enNewFile}`);
+
+  const exdLines = readLines(exdFile);
+  const enNewLines = readLines(enNewFile);
+  const englishById = new Map();
+
+  enNewLines.forEach((line) => {
+    if (!line.includes('","')) return;
+    const cells = line.split('","');
+    if (cells[1] && /[A-Za-z]/.test(cells[1]) && isEnglishLabel(cells[1])) {
+      englishById.set(cells[0], cells[1]);
+    }
+  });
+
+  let changedRows = 0;
+  const updatedLines = exdLines.map((line) => {
+    if (!line.includes('","')) return line;
+    const cells = line.split('","');
+    const englishText = englishById.get(cells[0]);
+    if (englishText === undefined || cells.length < 2) return line;
+    if (cells[1] === englishText) return line;
+
+    cells[1] = englishText;
+    changedRows++;
+    return cells.join('","');
+  });
+
+  if (changedRows > 0) writeExdFile(exdFile, updatedLines);
+  console.log(`已更新 ${changedRows} 筆魔光鍵影英文文本。`);
 };
 
 /**
